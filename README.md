@@ -2,6 +2,8 @@
 
 NOVA is a link, file and message scanner with a React frontend and a real Node.js analysis backend. The link scanner is the home page; the navigation opens the file and message scanners. Each scanner shows a three-dot identity indicator (green: no indicators, yellow: unverified or mixed, red: dangerous) and every verdict comes from evidence produced by the backend.
 
+**Live:** [GitHub Pages](https://mouadhhhallem.github.io/nova/) · [full app on Render](https://nova-scanner.onrender.com) — both run the real engine; the Pages build calls the Render API.
+
 ![NOVA link scanner](docs/screenshots/link-scanner.png?v=2)
 
 | File scanner | Message scanner |
