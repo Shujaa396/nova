@@ -1,0 +1,43 @@
+{
+  "name": "nova",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:full": "node scripts/dev.mjs",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "scanner": "node server/src/index.js",
+    "server": "node server/src/index.js",
+    "start": "node server/src/index.js",
+    "test": "npm run test:scanners",
+    "test:scanners": "node --test --test-timeout 180000 \"server/test/*.test.js\""
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/devtools": "^0.8.3",
+    "@vitejs/devtools-rolldown": "^0.8.3",
+    "@vitejs/devtools-vite": "^0.8.3",
+    "@vitejs/plugin-react-swc": "^4.3.3",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.0"
+  },
+  "dependencies": {
+    "@virustotal/yara-x": "^1.25.0",
+    "busboy": "^1.6.0",
+    "parse5": "^8.1.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.7",
+    "tesseract.js": "^7.0.0"
+  },
+  "main": "index.js",
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": ""
+}

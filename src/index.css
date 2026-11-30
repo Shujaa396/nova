@@ -1,0 +1,89 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@300;400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap');
+@import 'tailwindcss';
+
+@theme {
+  --color-page: #eef0f2;
+  --color-ink: #0f1115;
+  --color-body: #2a2e35;
+  --color-muted: #8b9098;
+  --color-code: #7a7f88;
+  --color-hot: #ff5a1f;
+  --color-hot-soft: #ffe1d3;
+  --font-sans: 'Inter', system-ui, sans-serif;
+  --font-serif: 'Newsreader', Georgia, serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+}
+
+:root {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  color: #0f1115;
+  background: #eef0f2;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  overflow-x: hidden;
+  background: #eef0f2;
+  color: #0f1115;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: #ff5a1f;
+  color: #ffffff;
+}
+
+a {
+  text-decoration: none;
+}
+
+.nova-serif {
+  font-family: var(--font-serif);
+  font-weight: 400;
+}
+
+.nova-mono {
+  font-family: var(--font-mono);
+}
+
+.nova-panel {
+  border: 1px solid rgba(15, 17, 21, 0.09);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: 0 24px 60px rgba(15, 17, 21, 0.06);
+  backdrop-filter: blur(8px);
+}
+
+.nova-field {
+  border: 1px solid rgba(15, 17, 21, 0.14);
+  background: rgba(255, 255, 255, 0.85);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+}
+
+.nova-field:focus-within {
+  border-color: rgba(255, 90, 31, 0.55);
+  background: #ffffff;
+  box-shadow: 0 0 0 4px rgba(255, 90, 31, 0.1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

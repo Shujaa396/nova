@@ -1,0 +1,93 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { normalizeUrl } from '../src/lib/url.js'
+import { isPublicAddress } from '../src/lib/ip.js'
+import { getRegistrableDomain, inspectBrandUsage, isShortenerHost, describeUrlRisk } from '../src/lib/domain.js'
+import { resolveVerifiedSeverity, severityFromScore } from '../src/lib/report.js'
+import { __testing as intelTesting } from '../src/lib/threatIntel.js'
+
+test('URL normalisation accepts public http(s) links', () => {
+  assert.equal(normalizeUrl('example.com').normalized, 'https://example.com/')
+  assert.equal(normalizeUrl('https://example.com/path').normalized, 'https://example.com/path')
+  assert.equal(normalizeUrl('http://example.com:8080/a').hostname, 'example.com')
+})
+
+test('URL normalisation rejects unsupported or unsafe forms', () => {
+  assert.throws(() => normalizeUrl('ftp://example.com'), /Only http/i)
+  assert.throws(() => normalizeUrl('javascript:alert(1)'), /Only http/i)
+  assert.throws(() => normalizeUrl('file:///etc/passwd'), /Only http/i)
+  assert.throws(() => normalizeUrl('https://user:pass@example.com'), /credentials/i)
+  assert.throws(() => normalizeUrl('http://localhost/admin'), /fully qualified/i)
+  assert.throws(() => normalizeUrl('https://example.com:9999/'), /not scanned/i)
+  assert.throws(() => normalizeUrl(''), /enter a URL/i)
+  assert.throws(() => normalizeUrl('www.youtube.comwww.kicke.com'), /more than one link/i)
+  assert.throws(() => normalizeUrl('example.com https://example.org'), /one address at a time/i)
+})
+
+test('URL normalisation can allow test-only ports', () => {
+  assert.equal(normalizeUrl('http://127.0.0.1:51234/x', { allowAnyPort: true }).url.port, '51234')
+})
+
+test('SSRF address classification blocks internal ranges', () => {
+  for (const address of ['127.0.0.1', '10.1.2.3', '172.16.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '0.0.0.0', '224.0.0.1']) {
+    assert.equal(isPublicAddress(address), false, `${address} must be blocked`)
+  }
+  for (const address of ['::1', 'fc00::1', 'fe80::1', '::ffff:127.0.0.1', '2001:db8::1']) {
+    assert.equal(isPublicAddress(address), false, `${address} must be blocked`)
+  }
+  for (const address of ['8.8.8.8', '1.1.1.1', '2606:4700:4700::1111']) {
+    assert.equal(isPublicAddress(address), true, `${address} must be allowed`)
+  }
+})
+
+test('registrable domains handle multi-part suffixes', () => {
+  assert.equal(getRegistrableDomain('login.bank.co.uk'), 'bank.co.uk')
+  assert.equal(getRegistrableDomain('a.b.example.com'), 'example.com')
+  assert.equal(getRegistrableDomain('example.com'), 'example.com')
+})
+
+test('brand impersonation detects look-alike domains', () => {
+  const hits = inspectBrandUsage('paypa1.com', '/login')
+  const paypal = hits.find((hit) => hit.brand === 'paypal')
+  assert.ok(paypal)
+  assert.equal(paypal.owned, false)
+  assert.equal(paypal.typosquat, true)
+
+  const official = inspectBrandUsage('www.paypal.com', '/signin')
+  assert.equal(official.find((hit) => hit.brand === 'paypal')?.owned, true)
+})
+
+test('URL risk describes shorteners and raw addresses', () => {
+  assert.equal(isShortenerHost('bit.ly'), true)
+  const risky = describeUrlRisk(new URL('http://45.33.32.156/verify'))
+  assert.ok(risky.indicators.some((indicator) => indicator.id === 'ip-literal'))
+  assert.ok(risky.indicators.some((indicator) => indicator.id === 'no-https'))
+})
+
+test('verdict resolution keeps indicators and only clears completed scans', () => {
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'unavailable' }, cleanWhenNoIndicators: true }), 'unknown')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'unknown' }, cleanWhenNoIndicators: true }), 'unknown')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'clean' }, cleanWhenNoIndicators: true }), 'safe')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'clean' }, cleanWhenNoIndicators: false }), 'unknown')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'malicious' }, cleanWhenNoIndicators: false }), 'threat')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'suspicious', intel: { status: 'clean' }, cleanWhenNoIndicators: true }), 'suspicious')
+  // A completed inspection with zero indicators is "no known threat detected",
+  // and still says reputation was not verified.
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'safe', intel: { status: 'unavailable' }, cleanWhenNoIndicators: true }), 'safe')
+  assert.equal(resolveVerifiedSeverity({ baseSeverity: 'safe', intel: { status: 'unavailable' }, cleanWhenNoIndicators: false }), 'unknown')
+})
+
+test('local indicator scores map to severities', () => {
+  assert.equal(severityFromScore(0), 'safe')
+  assert.equal(severityFromScore(2, { suspicious: 4, threat: 10 }), 'unknown')
+  assert.equal(severityFromScore(5, { suspicious: 4, threat: 10 }), 'suspicious')
+  assert.equal(severityFromScore(12, { suspicious: 4, threat: 10 }), 'threat')
+})
+
+test('threat intelligence statistics are interpreted correctly', () => {
+  assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 0, harmless: 60, undetected: 10 }).status, 'clean')
+  assert.equal(intelTesting.statsToStatus({ malicious: 4, suspicious: 2, harmless: 50, undetected: 14 }).status, 'malicious')
+  assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 2, harmless: 50, undetected: 18 }).status, 'suspicious')
+  assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 0, harmless: 0, undetected: 0 }).status, 'unknown')
+  assert.equal(intelTesting.vtUrlId('https://example.com/'), Buffer.from('https://example.com/').toString('base64url'))
+})
