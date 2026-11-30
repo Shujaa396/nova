@@ -4,11 +4,11 @@ NOVA is a link, file and message scanner with a React frontend and a real Node.j
 
 **Live:** [GitHub Pages](https://mouadhhhallem.github.io/nova/) · [full app on Render](https://nova-scanner.onrender.com) — both run the real engine; the Pages build calls the Render API.
 
-![NOVA link scanner](docs/screenshots/link-scanner.png?v=2)
+![NOVA link scanner](docs/screenshots/link-scanner.png?v=3)
 
 | File scanner | Message scanner |
 | --- | --- |
-| ![NOVA file scanner](docs/screenshots/file-scanner.png?v=2) | ![NOVA message scanner](docs/screenshots/message-scanner.png?v=2) |
+| ![NOVA file scanner](docs/screenshots/file-scanner.png?v=3) | ![NOVA message scanner](docs/screenshots/message-scanner.png?v=3) |
 
 ```
 src/                     React frontend (unchanged design)
