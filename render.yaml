@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: nova-scanner
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NOVA_HOST
+        value: 0.0.0.0
+      # The GitHub Pages build is allowed to call this API from the browser.
+      - key: NOVA_CORS_ORIGINS
+        value: https://mouadhhhallem.github.io

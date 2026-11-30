@@ -22,8 +22,9 @@ function listFromEnv(name, fallback) {
 export const config = {
   serverDir: SERVER_DIR,
   publicDir: path.resolve(SERVER_DIR, '..', 'dist'),
-  host: process.env.NOVA_HOST || '127.0.0.1',
-  port: numberFromEnv('NOVA_PORT', 8787),
+  // Managed hosts (Render, Railway, Fly) inject PORT and require a 0.0.0.0 bind.
+  host: process.env.NOVA_HOST || (process.env.PORT ? '0.0.0.0' : '127.0.0.1'),
+  port: numberFromEnv('NOVA_PORT', numberFromEnv('PORT', 8787)),
   version: '1.0.0',
 
   limits: {

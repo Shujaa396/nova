@@ -43,20 +43,30 @@ npm run build
 npm start            # http://127.0.0.1:8787
 ```
 
-## Hosting (GitHub Pages + API)
+## Hosting (public deployment)
 
-The static frontend is published to GitHub Pages from the `gh-pages` branch (**Settings → Pages → Deploy from a branch**). The interface uses hash routing (`/#/file-scanner`), so it works on a project page without a server rewrite rule. Publish an update with:
+### One-click Render deploy (full app)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/mouadhhhallem/nova)
+
+[`render.yaml`](render.yaml) builds the frontend and starts the Node API, so the deployed URL serves the whole app from one origin — link, file and message scans all work there. The free instance sleeps when idle, so the first scan after a pause can take about 30 seconds to wake.
+
+### GitHub Pages (static interface)
+
+The frontend is also published to GitHub Pages from the `gh-pages` branch (**Settings → Pages → Deploy from a branch**). The interface uses hash routing (`/#/file-scanner`), so it works on a project page without a server rewrite rule. Publish an update with:
 
 ```bash
 npm run build
 # copy dist/ to the root of the gh-pages branch and push it
 ```
 
-GitHub Pages serves static files only and **cannot run the Node scanner API**. A published Pages site is the real interface, but scans only work when the engine is reachable:
+GitHub Pages serves static files only and **cannot run the Node scanner API**. To make the Pages build scan through a hosted API, build it with the API origin and republish:
 
-1. Deploy the repository (or `server/`) to a Node host that runs `npm start` or `node server/src/index.js`. The server already serves the built frontend too, so this alone gives a complete deployment.
-2. For the Pages build, set a repository variable `VITE_API_BASE_URL` to that API origin (for example `https://nova-api.example.com`) under **Settings → Secrets and variables → Actions → Variables**.
-3. Rebuild with `VITE_API_BASE_URL` set and republish the `gh-pages` branch. Without that variable the static page calls `/api` on its own origin and reports that the scanner engine is not hosted there.
+```bash
+VITE_API_BASE_URL=https://your-service.onrender.com npm run build
+```
+
+Without that variable the static page calls `/api` on its own origin and reports that the scanner engine is not hosted there. The API allows the Pages origin through `NOVA_CORS_ORIGINS`, which `render.yaml` already sets.
 
 Start commands, ports and every environment variable are listed above.
 
