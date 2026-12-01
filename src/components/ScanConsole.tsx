@@ -412,8 +412,8 @@ export function ScanConsole({ mode }: { mode: ScanMode }) {
           </nav>
 
           <span className="nova-mono ml-auto hidden items-center gap-2 text-[9.5px] uppercase tracking-[0.09em] text-muted sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#1f9d63]" aria-hidden="true" />
-            Engine online · static only
+            <span className="h-1.5 w-1.5 rounded-full bg-hot/70" aria-hidden="true" />
+            Static engine · nothing executed
           </span>
         </div>
 
