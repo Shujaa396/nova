@@ -6,7 +6,7 @@ export function Footer() {
           NOVA · static analysis · nothing executed
         </p>
         <p className="text-[13px] text-body/70">
-          Scan inputs go to NOVA&apos;s scanner; AI message review runs in your browser.
+          Scan inputs go to NOVA&apos;s scanner. No model is downloaded and no page script is run.
         </p>
       </div>
     </footer>

@@ -2,7 +2,7 @@ import { NavLink } from 'react-router-dom'
 import logo from '../assets/nova-wordmark.png'
 
 const items = [
-  { to: '/', label: 'Link', end: true },
+  { to: '/', label: 'URL', end: true },
   { to: '/file-scanner', label: 'File' },
   { to: '/message-scanner', label: 'Message' },
 ]
@@ -11,8 +11,13 @@ export function Header() {
   return (
     <header className="sticky top-0 z-40 border-b border-ink/10 bg-page/85 backdrop-blur-md">
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-5 sm:gap-6">
-        <NavLink to="/" className="flex items-center" aria-label="NOVA link scanner">
+        <NavLink to="/" className="flex items-center gap-2.5" aria-label="NOVA scanner">
           <img src={logo} alt="NOVA" className="h-[21px] w-auto sm:h-[23px]" />
+          <span className="flex items-center gap-[3px]" aria-hidden="true">
+            <span className="h-[5px] w-[5px] rounded-full bg-hot" />
+            <span className="h-[5px] w-[5px] rounded-full border border-ink/30" />
+            <span className="h-[5px] w-[5px] rounded-full border border-ink/30" />
+          </span>
         </NavLink>
 
         <nav className="ml-auto flex items-center gap-1" aria-label="Scanners">

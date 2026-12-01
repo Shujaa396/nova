@@ -1,0 +1,434 @@
+import { useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
+import { NavLink } from 'react-router-dom'
+import { LoadingState } from './LoadingState'
+import { ScanButton } from './ScanButton'
+import { ScanResults } from './ScanResults'
+import { ThreatDots } from './ThreatDots'
+import { UploadArea } from './UploadArea'
+import { errorMessage, scanFile, scanLink, scanMessage, warmEngine } from '../lib/scanApi'
+import type { ScanResult } from '../types'
+
+export type ScanMode = 'link' | 'file' | 'message'
+
+const MAX_FILE_SIZE = 25 * 1024 * 1024
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024
+const allowedExtensions = [
+  '.pdf',
+  '.doc',
+  '.docx',
+  '.txt',
+  '.zip',
+  '.png',
+  '.jpg',
+  '.jpeg',
+  '.exe',
+  '.msi',
+  '.js',
+]
+
+const TABS: { mode: ScanMode; to: string; label: string }[] = [
+  { mode: 'link', to: '/', label: 'URL' },
+  { mode: 'file', to: '/file-scanner', label: 'File' },
+  { mode: 'message', to: '/message-scanner', label: 'Message' },
+]
+
+function TabIcon({ mode }: { mode: ScanMode }) {
+  if (mode === 'file') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden="true">
+        <path
+          d="M4 1.75h5L12.5 5v9.25H4V1.75Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <path d="M9 1.75V5h3.5" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      </svg>
+    )
+  }
+  if (mode === 'message') {
+    return (
+      <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden="true">
+        <path
+          d="M2 3.25h12v7.5H7.5L4 13.5v-2.75H2v-7.5Z"
+          stroke="currentColor"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+      </svg>
+    )
+  }
+  return (
+    <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5" aria-hidden="true">
+      <path
+        d="M6.6 9.4a2.6 2.6 0 0 0 3.7 0l2.1-2.1a2.6 2.6 0 0 0-3.7-3.7L7.4 4.9m1.9 1.8a2.6 2.6 0 0 0-3.7 0L3.5 8.8a2.6 2.6 0 1 0 3.7 3.7l1.3-1.3"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+function normalizeLinkInput(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+
+  const withScheme = /^[a-z][a-z0-9+.-]*:/i.test(trimmed) ? trimmed : `https://${trimmed}`
+  try {
+    const parsed = new URL(withScheme)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null
+    const host = parsed.hostname
+    const isIpv4 = /^\d{1,3}(\.\d{1,3}){3}$/.test(host)
+    if (!isIpv4 && !host.includes('.')) return null
+    return parsed.href
+  } catch {
+    return null
+  }
+}
+
+function hasAllowedExtension(fileName: string): boolean {
+  const lowered = fileName.toLowerCase()
+  return allowedExtensions.some((ext) => lowered.endsWith(ext))
+}
+
+interface PanelProps {
+  result: ScanResult | null
+  onResult: (result: ScanResult | null) => void
+}
+
+function LinkPanel({ result, onResult }: PanelProps) {
+  const [url, setUrl] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  async function handleScan(event: FormEvent) {
+    event.preventDefault()
+
+    if (!url.trim()) {
+      setError('Paste a web address to check.')
+      return
+    }
+
+    if (/\s/.test(url.trim()) || (url.match(/www\./gi) || []).length > 1) {
+      setError('That looks like more than one link. Paste one address at a time.')
+      return
+    }
+
+    const normalized = normalizeLinkInput(url)
+    if (!normalized) {
+      setError('That does not look like a web address. Try google.com or https://example.com.')
+      return
+    }
+
+    setError('')
+    onResult(null)
+    setLoading(true)
+
+    try {
+      onResult(await scanLink(normalized))
+    } catch (scanError) {
+      setError(errorMessage(scanError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <form onSubmit={handleScan} noValidate>
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="nova-field flex h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-5 sm:rounded-full">
+            <TabIcon mode="link" />
+            <input
+              id="link-input"
+              type="text"
+              inputMode="url"
+              value={url}
+              onChange={(event) => {
+                setUrl(event.target.value)
+                onResult(null)
+                if (error) setError('')
+              }}
+              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
+              placeholder="Paste a URL or domain — google.com"
+              onFocus={warmEngine}
+              autoComplete="off"
+              spellCheck={false}
+              aria-label="Website address"
+            />
+          </div>
+          <ScanButton
+            type="submit"
+            label="Scan URL"
+            loadingLabel="Scanning..."
+            loading={loading}
+            className="h-14 w-full px-7 sm:w-auto"
+          />
+        </div>
+      </form>
+
+      <ThreatDots
+        className="mt-4"
+        severity={result?.severity ?? null}
+        loading={loading}
+        title="Verdict"
+        size="md"
+      />
+
+      {error && <p className="mt-3 text-[13px] text-[#c0261a]">{error}</p>}
+
+      {loading && (
+        <div className="mt-4">
+          <LoadingState message="Retrieving the page and reading its signals..." />
+        </div>
+      )}
+    </>
+  )
+}
+
+function FilePanel({ result, onResult }: PanelProps) {
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  function handleFilePick(file: File) {
+    if (!hasAllowedExtension(file.name)) {
+      setError('Unsupported file type. Allowed: PDF, DOC/DOCX, TXT, ZIP, JPG/PNG, EXE, MSI, JS')
+      return
+    }
+
+    if (file.size > MAX_FILE_SIZE) {
+      setError('File is too large. Maximum size is 25 MB.')
+      return
+    }
+
+    setError('')
+    onResult(null)
+    setSelectedFile(file)
+  }
+
+  async function runScan() {
+    if (!selectedFile) {
+      setError('Please upload a file before scanning.')
+      return
+    }
+
+    setError('')
+    onResult(null)
+    setLoading(true)
+
+    try {
+      onResult(await scanFile(selectedFile))
+    } catch (scanError) {
+      setError(errorMessage(scanError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <UploadArea
+        id="file-upload"
+        label="File upload"
+        accept={allowedExtensions.join(',')}
+        hint="PDF, Office, TXT, ZIP, JPG/PNG, EXE, MSI, JS · up to 25 MB"
+        buttonLabel="Browse files"
+        file={selectedFile}
+        error={error}
+        onFileSelect={handleFilePick}
+        onRemove={() => {
+          setSelectedFile(null)
+          onResult(null)
+          setError('')
+        }}
+      />
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-5">
+        <ThreatDots
+          severity={result?.severity ?? null}
+          loading={loading}
+          title="Verdict"
+          size="md"
+        />
+        <ScanButton label="Scan file" loadingLabel="Scanning file..." loading={loading} onClick={runScan} />
+      </div>
+
+      {loading && (
+        <div className="mt-4">
+          <LoadingState message="Hashing the file and inspecting its structure..." />
+        </div>
+      )}
+    </>
+  )
+}
+
+function MessagePanel({ result, onResult }: PanelProps) {
+  const [image, setImage] = useState<File | null>(null)
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!image) {
+      setPreviewUrl(null)
+      return
+    }
+
+    const objectUrl = URL.createObjectURL(image)
+    setPreviewUrl(objectUrl)
+
+    return () => URL.revokeObjectURL(objectUrl)
+  }, [image])
+
+  function handleImagePick(file: File) {
+    if (!file.type.startsWith('image/')) {
+      setError('Please upload an image file for screenshot analysis.')
+      return
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      setError('Image is too large. Maximum size is 10 MB.')
+      return
+    }
+
+    setError('')
+    onResult(null)
+    setImage(file)
+  }
+
+  async function analyze() {
+    if (!image && message.trim().length === 0) {
+      setError('Upload a screenshot or paste a message before analysis.')
+      return
+    }
+
+    setError('')
+    onResult(null)
+    setLoading(true)
+
+    try {
+      onResult(await scanMessage(message, image))
+    } catch (scanError) {
+      setError(errorMessage(scanError))
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  return (
+    <>
+      <div className="grid gap-5 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <UploadArea
+          id="screenshot-upload"
+          label="Screenshot"
+          accept="image/*"
+          hint="PNG, JPG, GIF, WebP or BMP · up to 10 MB"
+          buttonLabel="Browse screenshot"
+          file={image}
+          disabled={loading}
+          previewUrl={previewUrl}
+          onFileSelect={handleImagePick}
+          onRemove={() => {
+            setImage(null)
+            onResult(null)
+            setError('')
+          }}
+        />
+
+        <div className="flex flex-col">
+          <label
+            htmlFor="message-input"
+            className="nova-mono mb-2 block text-[10px] uppercase tracking-[0.09em] text-muted"
+          >
+            Message text
+          </label>
+          <textarea
+            id="message-input"
+            value={message}
+            onChange={(event) => {
+              setMessage(event.target.value)
+              onResult(null)
+              if (error) setError('')
+            }}
+            disabled={loading}
+            rows={9}
+            className="nova-field min-h-[220px] flex-1 resize-y rounded-2xl px-4 py-3 text-[14px] leading-6 text-ink outline-none placeholder:text-muted"
+            placeholder="Paste a suspicious message here — the wording, the link, the lot."
+          />
+        </div>
+      </div>
+
+      {error && <p className="mt-3 text-[13px] text-[#c0261a]">{error}</p>}
+
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-5">
+        <ThreatDots
+          severity={result?.severity ?? null}
+          loading={loading}
+          title="Verdict"
+          size="md"
+        />
+        <ScanButton label="Analyze message" loadingLabel="Analyzing..." loading={loading} onClick={analyze} />
+      </div>
+
+      {loading && (
+        <div className="mt-4">
+          <LoadingState message="Reading the screenshot and checking the wording and links..." />
+        </div>
+      )}
+    </>
+  )
+}
+
+export function ScanConsole({ mode }: { mode: ScanMode }) {
+  const [result, setResult] = useState<ScanResult | null>(null)
+
+  return (
+    <div>
+      <div className="nova-panel overflow-hidden rounded-[26px]">
+        <div className="flex flex-wrap items-center gap-3 border-b border-ink/10 bg-white/45 px-3 py-2.5 sm:px-4">
+          <nav
+            className="flex items-center gap-0.5 rounded-full bg-ink/[0.045] p-1"
+            aria-label="Scan target"
+          >
+            {TABS.map((tab) => (
+              <NavLink
+                key={tab.mode}
+                to={tab.to}
+                end={tab.to === '/'}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 nova-mono text-[10.5px] uppercase tracking-[0.07em] transition ${
+                  mode === tab.mode
+                    ? 'bg-white text-ink shadow-[0_1px_4px_rgba(15,17,21,0.12)]'
+                    : 'text-body/65 hover:text-ink'
+                }`}
+              >
+                <TabIcon mode={tab.mode} />
+                {tab.label}
+              </NavLink>
+            ))}
+          </nav>
+
+          <span className="nova-mono ml-auto hidden items-center gap-2 text-[9.5px] uppercase tracking-[0.09em] text-muted sm:flex">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#1f9d63]" aria-hidden="true" />
+            Engine online · static only
+          </span>
+        </div>
+
+        <div className="p-5 sm:p-7">
+          {mode === 'link' && <LinkPanel result={result} onResult={setResult} />}
+          {mode === 'file' && <FilePanel result={result} onResult={setResult} />}
+          {mode === 'message' && <MessagePanel result={result} onResult={setResult} />}
+        </div>
+      </div>
+
+      {result && (
+        <div className="mt-10">
+          <ScanResults result={result} onBack={() => setResult(null)} />
+        </div>
+      )}
+    </div>
+  )
+}

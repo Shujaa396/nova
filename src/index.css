@@ -87,3 +87,104 @@ a {
     scroll-behavior: auto !important;
   }
 }
+
+/* The three-dot verdict mark: one hollow row, then a single lit dot. */
+.nova-dots {
+  display: inline-flex;
+  align-items: flex-start;
+}
+
+.nova-dot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.nova-dot__mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: calc(var(--dot-size) * 2.5);
+  height: calc(var(--dot-size) * 2.5);
+}
+
+.nova-dot__ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1px solid var(--dot-ring);
+  background: radial-gradient(circle at center, var(--dot-halo), transparent 68%);
+  opacity: 0;
+  transform: scale(0.82);
+  transition: opacity 400ms ease, transform 500ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nova-dot__core {
+  position: relative;
+  z-index: 1;
+  width: var(--dot-size);
+  height: var(--dot-size);
+  border-radius: 9999px;
+  border: 1.5px solid var(--dot-color);
+  background: transparent;
+  opacity: 0.42;
+  transition: opacity 300ms ease, background-color 300ms ease, box-shadow 400ms ease,
+    transform 400ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.nova-dot.is-on .nova-dot__ring {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.nova-dot.is-on .nova-dot__core {
+  opacity: 1;
+  background: var(--dot-color);
+  box-shadow: 0 0 0 calc(var(--dot-size) * 0.24) var(--dot-halo),
+    0 0 calc(var(--dot-size) * 0.9) var(--dot-glow);
+}
+
+.nova-dot__label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: rgba(42, 46, 53, 0.5);
+  transition: color 300ms ease;
+}
+
+.nova-dot__label.is-on {
+  color: var(--dot-color);
+}
+
+.nova-dot.is-scanning .nova-dot__core {
+  animation: nova-dot-scan 1.5s ease-in-out infinite;
+  animation-delay: inherit;
+}
+
+@keyframes nova-dot-scan {
+  0%,
+  100% {
+    opacity: 0.3;
+    background: transparent;
+    box-shadow: none;
+    transform: scale(0.86);
+  }
+  48%,
+  62% {
+    opacity: 1;
+    background: var(--dot-color);
+    box-shadow: 0 0 0 calc(var(--dot-size) * 0.22) var(--dot-halo),
+      0 0 calc(var(--dot-size) * 0.7) var(--dot-glow);
+    transform: scale(1);
+  }
+}
+
+.nova-dotfield {
+  background-image: radial-gradient(rgba(15, 17, 21, 0.17) 1px, transparent 1px);
+  background-size: 22px 22px;
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, 0.35) 55%, transparent 100%);
+}

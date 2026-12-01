@@ -6,34 +6,18 @@ interface ScanResultsProps {
   onBack: () => void
 }
 
-const severityStyles: Record<ScanSeverity, { chip: string; rule: string; label: string }> = {
-  safe: {
-    chip: 'bg-[#e7f4ed] text-[#166b46]',
-    rule: '#1f9d63',
-    label: 'Clear',
-  },
-  suspicious: {
-    chip: 'bg-[#fdf3d9] text-[#8a6100]',
-    rule: '#d99a00',
-    label: 'Caution',
-  },
-  threat: {
-    chip: 'bg-[#fde8e6] text-[#a01f16]',
-    rule: '#d92d20',
-    label: 'Danger',
-  },
-  unknown: {
-    chip: 'bg-ink/5 text-body/80',
-    rule: '#8b9098',
-    label: 'Unverified',
-  },
+const severityStyles: Record<ScanSeverity, { chip: string; label: string }> = {
+  safe: { chip: 'bg-[#e7f4ed] text-[#166b46]', label: 'Clear' },
+  suspicious: { chip: 'bg-[#fdf3d9] text-[#8a6100]', label: 'Caution' },
+  threat: { chip: 'bg-[#fde8e6] text-[#a01f16]', label: 'Danger' },
+  unknown: { chip: 'bg-ink/5 text-body/80', label: 'Unverified' },
 }
 
-const checkStyles: Record<ScanCheckStatus, { label: string; className: string }> = {
-  ok: { label: 'done', className: 'text-[#1b7a4f]' },
-  failed: { label: 'failed', className: 'text-[#c0261a]' },
-  unavailable: { label: 'unavailable', className: 'text-[#8a6100]' },
-  skipped: { label: 'skipped', className: 'text-muted' },
+const checkStyles: Record<ScanCheckStatus, { label: string; color: string; className: string }> = {
+  ok: { label: 'done', color: '#1f9d63', className: 'text-[#1b7a4f]' },
+  failed: { label: 'failed', color: '#d92d20', className: 'text-[#c0261a]' },
+  unavailable: { label: 'unavailable', color: '#d99a00', className: 'text-[#8a6100]' },
+  skipped: { label: 'skipped', color: '#8b9098', className: 'text-muted' },
 }
 
 function formatTimestamp(value: string): string {
@@ -52,119 +36,196 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
   const notes = result.findings.filter(
     (finding) => finding.severity !== 'suspicious' && finding.severity !== 'threat',
   )
+  const checks = engine?.checks ?? []
+  const checksPassed = checks.filter((check) => check.status === 'ok').length
+  const unknowns = result.severity === 'unknown'
+  const tone = unknowns ? '#8b9098' : result.severity === 'threat' ? '#d92d20' : result.severity === 'suspicious' ? '#d99a00' : '#1f9d63'
 
   return (
-    <section className="nova-panel overflow-hidden rounded-[26px]">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-ink/10 bg-white/50 px-6 py-3 nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-        <span className="text-hot">Live</span>
+    <section className="nova-panel overflow-hidden rounded-[28px]" aria-label="Scan result">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-ink/10 bg-white/55 px-5 py-3 nova-mono text-[9.5px] uppercase tracking-[0.09em] text-muted sm:px-7">
+        <span className="flex items-center gap-1.5 text-hot">
+          <span className="h-1.5 w-1.5 rounded-full bg-hot" aria-hidden="true" />
+          Result
+        </span>
         <span aria-hidden="true">·</span>
-        <span>{engine?.name ?? 'Nova scan engine'}{engine?.version ? ` v${engine.version}` : ''}</span>
+        <span>
+          {engine?.name ?? 'Nova scan engine'}
+          {engine?.version ? ` v${engine.version}` : ''}
+        </span>
         <span aria-hidden="true">·</span>
         <span>nothing was executed</span>
+        <span className="ml-auto hidden sm:block">made by NOVA</span>
       </div>
 
-      <div className="p-6 sm:p-8">
-        <div className="flex flex-wrap items-center gap-4">
-          <ThreatDots severity={result.severity} title="Identity" />
-          <span className={`rounded-full px-2.5 py-1 nova-mono text-[10px] uppercase tracking-[0.08em] ${style.chip}`}>
-            {style.label}
-          </span>
+      <div className="grid lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
+        <div className="relative border-b border-ink/10 bg-white/35 p-6 sm:p-8 lg:border-b-0 lg:border-r">
+          <div
+            className="absolute inset-x-0 top-0 h-1"
+            style={{ backgroundColor: tone }}
+            aria-hidden="true"
+          />
+
+          <div className="flex items-center justify-between gap-3">
+            <p className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Verdict</p>
+            <span
+              className={`rounded-full px-2.5 py-1 nova-mono text-[9.5px] uppercase tracking-[0.08em] ${style.chip}`}
+            >
+              {style.label}
+            </span>
+          </div>
+
+          <div className="mt-6">
+            <ThreatDots severity={result.severity} size="xl" labels caption={false} />
+          </div>
+
+          <h2 className="nova-serif mt-6 text-[clamp(26px,3.2vw,38px)] leading-[1.08] tracking-[-0.025em] text-ink">
+            {result.verdict}
+          </h2>
+          <p className="mt-3 text-[14px] leading-[1.65] text-body/80">{result.summary}</p>
+
+          <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-ink/10 pt-5">
+            <div>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Indicators</dt>
+              <dd className="mt-1 text-[22px] leading-none tracking-[-0.02em] text-ink">{notable.length}</dd>
+            </div>
+            <div>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Checks</dt>
+              <dd className="mt-1 text-[22px] leading-none tracking-[-0.02em] text-ink">
+                {checks.length > 0 ? `${checksPassed}/${checks.length}` : '—'}
+              </dd>
+            </div>
+            <div>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Mode</dt>
+              <dd className="mt-1 text-[15px] leading-[22px] text-ink">Static</dd>
+            </div>
+          </dl>
+
+          {intelUnavailable && (
+            <p className="mt-5 border-l-2 border-[#d99a00] pl-3 text-[12px] leading-5 text-body/70">
+              No external reputation provider is configured. The result reflects local analysis only and is not
+              a reputation-certified clean verdict.
+            </p>
+          )}
         </div>
 
-        <h2 className="nova-serif mt-5 text-[clamp(26px,3.2vw,38px)] leading-[1.12] tracking-[-0.02em] text-ink">
-          {result.verdict}
-        </h2>
-        <p className="mt-3 max-w-3xl text-[14px] leading-[1.65] text-body/80">{result.summary}</p>
-
-        {intelUnavailable && (
-          <p className="mt-4 border-l-2 border-[#d99a00] pl-3 text-[12.5px] leading-5 text-body/70">
-            No external reputation provider is configured. The result reflects local analysis only and is not a
-            reputation-certified clean verdict.
-          </p>
-        )}
-
-        {notable.length > 0 && (
-          <div className="mt-7 space-y-3">
-            {notable.map((finding, index) => (
-              <article
-                key={`${finding.title}-${index}`}
-                className="rounded-2xl border border-ink/10 bg-white/60 p-4"
-                style={{
-                  borderLeft: `2px solid ${finding.severity === 'threat' ? '#d92d20' : '#d99a00'}`,
-                }}
-              >
-                <h3 className="text-[13px] font-semibold text-ink">{finding.title}</h3>
-                <p className="mt-1 text-[13px] leading-[1.6] text-body/75">{finding.explanation}</p>
-              </article>
-            ))}
+        <div className="p-6 sm:p-8">
+          <div className="flex items-baseline justify-between gap-3">
+            <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">What we found</h3>
+            <span className="nova-mono text-[9.5px] uppercase tracking-[0.08em] text-muted">
+              {notable.length === 0
+                ? 'No active indicators'
+                : `${notable.length} active indicator${notable.length === 1 ? '' : 's'}`}
+            </span>
           </div>
-        )}
 
-        {notes.length > 0 && (
-          <div className="mt-6">
-            <h3 className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">
-              Additional observations
-            </h3>
-            <ul className="mt-2 space-y-1.5">
-              {notes.map((finding, index) => (
-                <li key={`${finding.title}-${index}`} className="text-[12.5px] leading-[1.55] text-body/65">
-                  <span className="text-ink/75">{finding.title}</span> — {finding.explanation}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <dl className="mt-7 grid gap-4 border-t border-ink/10 pt-5 text-[13px] sm:grid-cols-2">
-          <div>
-            <dt className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">Source</dt>
-            <dd className="mt-1 break-all text-ink">{result.source}</dd>
-          </div>
-          <div>
-            <dt className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">Scanned</dt>
-            <dd className="mt-1 text-ink">{formatTimestamp(result.timestamp)}</dd>
-          </div>
-        </dl>
-
-        {hash && (
-          <div className="mt-5 rounded-2xl border border-ink/10 bg-white/60 p-4">
-            <p className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">SHA-256</p>
-            <code className="mt-1 block break-all nova-mono text-[11px] leading-5 text-body">{String(hash)}</code>
-          </div>
-        )}
-
-        {engine?.checks && engine.checks.length > 0 && (
-          <div className="mt-7">
-            <h3 className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">Analysis coverage</h3>
-            <ul className="mt-2">
-              {engine.checks.map((check) => {
-                const tone = checkStyles[check.status]
+          {notable.length === 0 ? (
+            <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#1f9d63]/20 bg-[#1f9d63]/[0.06] p-4">
+              <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#1f9d63]" aria-hidden="true" />
+              <p className="text-[13px] leading-[1.6] text-body/75">
+                Nothing dangerous surfaced in the checks that ran. Treat this as “no indicators found”, not as a
+                guarantee.
+              </p>
+            </div>
+          ) : (
+            <ol className="mt-4 space-y-2.5">
+              {notable.map((finding, index) => {
+                const findingTone = finding.severity === 'threat' ? '#d92d20' : '#d99a00'
                 return (
                   <li
-                    key={check.name}
-                    className="flex flex-col gap-1 border-t border-ink/5 py-2 text-[13px] leading-5 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-3"
+                    key={`${finding.title}-${index}`}
+                    className="rounded-2xl border border-ink/10 bg-white/65 p-4"
+                    style={{ borderLeft: `2px solid ${findingTone}` }}
                   >
-                    <span className={`nova-mono w-24 shrink-0 text-[9.5px] uppercase tracking-[0.08em] ${tone.className}`}>
-                      {tone.label}
-                    </span>
-                    <span className="text-ink">
-                      {check.name}
-                      {check.detail ? <span className="text-body/60"> — {check.detail}</span> : null}
-                    </span>
+                    <div className="flex items-baseline gap-3">
+                      <span className="nova-mono text-[9.5px] text-muted">
+                        {String(index + 1).padStart(2, '0')}
+                      </span>
+                      <div>
+                        <h4 className="text-[13px] font-semibold leading-5 text-ink">{finding.title}</h4>
+                        <p className="mt-1 text-[12.5px] leading-[1.6] text-body/75">{finding.explanation}</p>
+                      </div>
+                    </div>
                   </li>
                 )
               })}
-            </ul>
-          </div>
-        )}
+            </ol>
+          )}
 
-        <button
-          type="button"
-          onClick={onBack}
-          className="nova-mono mt-8 rounded-full border border-ink/20 px-4 py-2 text-[11px] uppercase tracking-[0.06em] text-body transition hover:border-hot/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hot/40"
-        >
-          New scan
-        </button>
+          {notes.length > 0 && (
+            <div className="mt-6">
+              <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Context</h3>
+              <ul className="mt-2 divide-y divide-ink/5">
+                {notes.map((finding, index) => (
+                  <li
+                    key={`${finding.title}-${index}`}
+                    className="py-2 text-[12.5px] leading-[1.55] text-body/65 first:pt-0"
+                  >
+                    <span className="text-ink/80">{finding.title}</span> — {finding.explanation}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {checks.length > 0 && (
+            <div className="mt-6">
+              <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Analysis coverage</h3>
+              <ul className="mt-2">
+                {checks.map((check) => {
+                  const checkTone = checkStyles[check.status]
+                  return (
+                    <li
+                      key={check.name}
+                      className="flex flex-col gap-0.5 border-t border-ink/5 py-2 text-[12.5px] leading-5 first:border-t-0 sm:flex-row sm:items-baseline sm:gap-3"
+                    >
+                      <span className="flex w-28 shrink-0 items-center gap-1.5 nova-mono text-[9px] uppercase tracking-[0.07em]">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: checkTone.color }}
+                          aria-hidden="true"
+                        />
+                        <span className={checkTone.className}>{checkTone.label}</span>
+                      </span>
+                      <span className="text-ink">
+                        {check.name}
+                        {check.detail ? <span className="text-body/60"> — {check.detail}</span> : null}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+
+          <dl className="mt-7 grid gap-4 border-t border-ink/10 pt-5 text-[12.5px] sm:grid-cols-2">
+            <div>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Source</dt>
+              <dd className="mt-1 break-all text-ink">{result.source}</dd>
+            </div>
+            <div>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Scanned</dt>
+              <dd className="mt-1 text-ink">{formatTimestamp(result.timestamp)}</dd>
+            </div>
+          </dl>
+
+          {hash && (
+            <div className="mt-4 rounded-2xl border border-ink/10 bg-white/60 p-4">
+              <p className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">SHA-256</p>
+              <code className="mt-1 block break-all nova-mono text-[10.5px] leading-5 text-body">
+                {String(hash)}
+              </code>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={onBack}
+            className="nova-mono mt-7 rounded-full border border-ink/20 px-4 py-2 text-[10.5px] uppercase tracking-[0.07em] text-body transition hover:border-hot/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hot/40"
+          >
+            Scan another
+          </button>
+        </div>
       </div>
     </section>
   )

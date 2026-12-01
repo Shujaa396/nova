@@ -1,32 +1,62 @@
+import type { CSSProperties } from 'react'
 import type { ScanSeverity } from '../types'
 
-const DOT_COLORS = {
-  safe: '#1f9d63',
-  suspicious: '#d99a00',
-  threat: '#d92d20',
+const DOTS = [
+  {
+    key: 'safe',
+    color: '#1f9d63',
+    label: 'Clear',
+    caption: 'No indicators found',
+  },
+  {
+    key: 'suspicious',
+    color: '#d99a00',
+    label: 'Caution',
+    caption: 'Mixed or unverified signals',
+  },
+  {
+    key: 'threat',
+    color: '#d92d20',
+    label: 'Danger',
+    caption: 'Dangerous indicators',
+  },
+] as const
+
+type DotKey = (typeof DOTS)[number]['key']
+
+const SIZES = {
+  sm: 8,
+  md: 13,
+  lg: 20,
+  xl: 34,
 } as const
 
-type DotKey = keyof typeof DOT_COLORS
-
-const LABELS: Record<DotKey, string> = {
-  safe: 'No indicators found',
-  suspicious: 'Unverified or mixed signals',
-  threat: 'Dangerous indicators',
-}
+type DotSize = keyof typeof SIZES
 
 interface ThreatDotsProps {
   severity: ScanSeverity | null
   loading?: boolean
-  title: string
+  title?: string
   className?: string
+  size?: DotSize
+  labels?: boolean
+  caption?: boolean
 }
 
 /**
- * The three dots are the website's identity: green when the scan found
- * nothing, yellow when the result is unverified or mixed, red when it is
- * dangerous. Only one dot lights at a time.
+ * The three dots are NOVA's whole language: one hollow row means nothing was
+ * scanned, one lit dot is the verdict. Size it up for a result, keep it small
+ * inside a form.
  */
-export function ThreatDots({ severity, loading = false, title, className = '' }: ThreatDotsProps) {
+export function ThreatDots({
+  severity,
+  loading = false,
+  title,
+  className = '',
+  size = 'sm',
+  labels = false,
+  caption = true,
+}: ThreatDotsProps) {
   const active: DotKey | null = loading
     ? null
     : severity === 'safe'
@@ -37,31 +67,59 @@ export function ThreatDots({ severity, loading = false, title, className = '' }:
           ? 'threat'
           : null
 
-  const caption = loading ? 'Scanning' : active ? LABELS[active] : 'Not scanned'
+  const activeMeta = DOTS.find((dot) => dot.key === active)
+  const captionText = loading ? 'Scanning' : activeMeta ? activeMeta.caption : 'Not scanned'
+  const core = SIZES[size]
+  const ariaLabel = `${title ? `${title}: ` : ''}${captionText}`
 
   return (
     <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${className}`}>
-      <span className="nova-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">{title}</span>
-      <span className="flex items-center gap-[7px]" role="img" aria-label={`${title}: ${caption}`}>
-        {(Object.keys(DOT_COLORS) as DotKey[]).map((key) => {
-          const on = active === key
-          const color = DOT_COLORS[key]
+      {title && (
+        <span className="nova-mono text-[10px] uppercase tracking-[0.09em] text-muted">{title}</span>
+      )}
+
+      <span
+        className="nova-dots"
+        role="img"
+        aria-label={ariaLabel}
+        style={{ gap: `${Math.max(2, Math.round(core * 0.36))}px` }}
+      >
+        {DOTS.map((dot, index) => {
+          const on = active === dot.key
+          const style = {
+            '--dot-color': dot.color,
+            '--dot-ring': `${dot.color}4a`,
+            '--dot-halo': `${dot.color}24`,
+            '--dot-glow': `${dot.color}80`,
+            '--dot-size': `${core}px`,
+            animationDelay: `${index * 170}ms`,
+          } as CSSProperties
+
           return (
             <span
-              key={key}
-              aria-hidden="true"
-              className="h-[9px] w-[9px] rounded-full transition-all duration-300"
-              style={{
-                border: `1.5px solid ${color}`,
-                backgroundColor: on ? color : 'transparent',
-                opacity: on ? 1 : active ? 0.2 : 0.4,
-                boxShadow: on ? `0 0 0 3px ${color}1f, 0 0 12px ${color}66` : 'none',
-              }}
-            />
+              key={dot.key}
+              className={`nova-dot ${on ? 'is-on' : ''} ${loading ? 'is-scanning' : ''}`}
+              style={style}
+            >
+              <span className="nova-dot__mark">
+                <span className="nova-dot__ring" aria-hidden="true" />
+                <span className="nova-dot__core" aria-hidden="true" />
+              </span>
+              {labels && (
+                <span className={`nova-dot__label ${on ? 'is-on' : ''}`} aria-hidden="true">
+                  {dot.label}
+                </span>
+              )}
+            </span>
           )
         })}
       </span>
-      <span className="nova-mono text-[10.5px] tracking-[0.02em] text-body/70">{caption}</span>
+
+      {caption && (
+        <span className="nova-mono text-[10px] leading-4 tracking-[0.02em] text-body/70">
+          {captionText}
+        </span>
+      )}
     </div>
   )
 }
