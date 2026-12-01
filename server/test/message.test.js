@@ -104,6 +104,22 @@ test('merely mentioning wallet safety or a remote-support product is not enough'
   assert.notEqual(support.severity, 'threat')
 })
 
+test('a casual brand word is not treated as impersonation', async () => {
+  const report = await scanMessage({ text: 'I have an apple with lunch today.', image: null })
+
+  assert.equal(report.severity, 'safe')
+})
+
+test('a casual brand word next to an ordinary link is not impersonation', async () => {
+  const report = await scanMessage({
+    text: 'Lunch at noon, notes are at https://example.com/notes. I have an apple.',
+    image: null,
+  })
+
+  assert.equal(report.severity, 'safe')
+  assert.ok(!report.findings.some((finding) => finding.title.startsWith('Impersonation:')))
+})
+
 test('a routine bank sign-in notice is not flagged', async () => {
   const report = await scanMessage({ text: 'We noticed a sign-in from a new device. If this was you, no action is needed.', image: null })
 

@@ -56,21 +56,20 @@ export function analyzeOle(buffer) {
   return result
 }
 
+// JavaScript is common in legitimate interactive forms, so its presence is
+// weak on its own. The combination with an automatic action is what raises it.
+// AcroForm and object streams are normal PDF internals and are not reported.
 const PDF_KEYWORDS = [
-  // JavaScript is common in legitimate interactive forms, so its presence is
-  // weak on its own. The combination with an automatic action is what raises it.
   { key: '/JavaScript', weight: 2, title: 'Embedded JavaScript' },
   { key: '/JS', weight: 1, title: 'JavaScript action' },
   { key: '/OpenAction', weight: 2, title: 'Automatic open action' },
   { key: '/AA', weight: 1, title: 'Additional automatic action' },
   { key: '/Launch', weight: 4, title: 'Launch action' },
   { key: '/EmbeddedFile', weight: 4, title: 'Embedded file attachment' },
-  { key: '/RichMedia', weight: 3, title: 'Rich media object' },
-  { key: '/XFA', weight: 2, title: 'XFA form data' },
-  { key: '/SubmitForm', weight: 2, title: 'Form submission action' },
-  { key: '/AcroForm', weight: 1, title: 'AcroForm fields' },
-  { key: '/Encrypt', weight: 1, title: 'Encrypted PDF' },
-  { key: '/ObjStm', weight: 1, title: 'Compressed object stream' },
+  { key: '/RichMedia', weight: 2, title: 'Rich media object' },
+  { key: '/XFA', weight: 1, title: 'XFA form data' },
+  { key: '/SubmitForm', weight: 1, title: 'Form submission action' },
+  { key: '/Encrypt', weight: 0, title: 'Encrypted PDF' },
 ]
 
 /**
@@ -85,7 +84,10 @@ export function analyzePdf(buffer) {
     let count = 0
     let index = text.indexOf(keyword.key)
     while (index !== -1 && count < 500) {
-      count += 1
+      // Require a delimiter after the keyword so "/JS" does not match inside
+      // "/JavaScript" and double-count the same feature.
+      const next = text[index + keyword.key.length] || ' '
+      if (!/[A-Za-z0-9]/.test(next)) count += 1
       index = text.indexOf(keyword.key, index + keyword.key.length)
     }
     if (count > 0) {

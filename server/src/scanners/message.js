@@ -412,6 +412,13 @@ export async function scanMessage({ text, image }, options = {}) {
 
   // Brand impersonation against the actual link destinations.
   if (urlContexts.length > 0) {
+    const scamContext =
+      matched.includes('urgency') ||
+      matched.includes('account-threat') ||
+      matched.includes('credential-request') ||
+      matched.includes('payment') ||
+      matched.includes('crypto-secrets') ||
+      matched.includes('secrecy')
     const brands = inspectBrandUsage(
       urlContexts[0].hostname,
       urlContexts[0].url.pathname,
@@ -420,6 +427,11 @@ export async function scanMessage({ text, image }, options = {}) {
     )
     for (const brand of brands) {
       if (brand.owned) continue
+      // A brand word in the body is only evidence when the message is already
+      // behaving like a scam; a casual "apple" with a normal link is not.
+      if (!brand.typosquat && !brand.inHostname && !brand.inPath) {
+        if (!brand.inText || !scamContext) continue
+      }
       add(
         `Impersonation: ${brand.brand} named but not the real domain`,
         `The message refers to ${brand.brand} while the link goes to ${brand.registrable || urlContexts[0].registrableDomain}. Official ${brand.brand} messages link to its own domain.`,

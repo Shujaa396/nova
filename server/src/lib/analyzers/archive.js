@@ -1,7 +1,7 @@
 import zlib from 'node:zlib'
 import { entropy } from '../bytes.js'
 
-const EXECUTABLE_EXTENSIONS = /\.(exe|dll|scr|sys|com|pif|cpl|ocx|msi|jar|vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|ps1|lnk|reg|iso|img)$/i
+const EXECUTABLE_EXTENSIONS = /\.(exe|dll|scr|sys|com|pif|cpl|ocx|msi|jar|vbs|vbe|wsf|wsh|hta|bat|cmd|ps1|lnk|reg|iso|img)$/i
 const SCRIPT_EXTENSIONS = /\.(vbs|vbe|js|jse|wsf|wsh|hta|bat|cmd|ps1|sh|py|pl|php|asp|aspx|jsp)$/i
 
 function readUInt64Safe(buffer, offset) {

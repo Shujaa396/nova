@@ -72,6 +72,22 @@ test('common first-party brand hosts are not mistaken for impersonation', () => 
   }
 })
 
+test('brand matching uses whole tokens and careful look-alike distance', () => {
+  assert.equal(inspectBrandUsage('pineapple.com', '/').length, 0)
+  assert.equal(inspectBrandUsage('notpaypal.com', '/').length, 0)
+  assert.equal(inspectBrandUsage('love.com', '/').some((hit) => hit.typosquat), false)
+
+  const goggle = inspectBrandUsage('goggle.com', '/').find((hit) => hit.brand === 'google')
+  assert.equal(goggle?.typosquat, true)
+
+  const appleHost = inspectBrandUsage('apple.evil.com', '/').find((hit) => hit.brand === 'apple')
+  assert.equal(appleHost?.inHostname, true)
+
+  const pathOnly = inspectBrandUsage('example.com', '/news/apple-event').find((hit) => hit.brand === 'apple')
+  assert.equal(Boolean(pathOnly?.inPath), false)
+  assert.equal(Boolean(pathOnly), false)
+})
+
 test('URL risk describes shorteners and raw addresses', () => {
   assert.equal(isShortenerHost('bit.ly'), true)
   const risky = describeUrlRisk(new URL('http://45.33.32.156/verify'))

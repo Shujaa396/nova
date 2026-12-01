@@ -74,7 +74,8 @@ export async function scanFile({ buffer, fileName, mimeType }, options = {}) {
   }
 
   const overallEntropy = entropy(buffer)
-  if (overallEntropy > 7.5 && buffer.length > 65536) {
+  const compressedKind = ['zip', 'rar', '7z', 'jpeg', 'png', 'gif', 'webp', 'pdf'].includes(detected.kind)
+  if (!compressedKind && overallEntropy > 7.5 && buffer.length > 65536) {
     add(
       'Very high overall entropy',
       `Entropy of ${overallEntropy} bits/byte across ${formatBytes(buffer.length)} suggests encryption, compression or packing rather than plain content.`,
@@ -267,17 +268,17 @@ function analyzePeFile(buffer, add) {
     add(
       'High-entropy code section',
       `Section(s) ${pe.highEntropySections.join(', ')} exceed 7.2 bits/byte, indicating packed or encrypted content.`,
-      4,
+      pe.packerHints.length > 0 || pe.writableExecutableSections.length > 0 ? 4 : 2,
     )
   }
   if (pe.packerHints.length > 0) {
     add('Packer section names', `Section names typical of packers/protectors: ${pe.packerHints.join(', ')}.`, 4)
   }
-  if (pe.overlayBytes > 0) {
+  if (pe.overlayBytes > 1024 * 1024) {
     add(
       'Data appended after the last section',
       `${formatBytes(pe.overlayBytes)} of overlay data sits outside the declared sections; installers use this, but so do droppers.`,
-      pe.overlayBytes > 1024 * 1024 ? 4 : 1,
+      1,
     )
   }
   if (pe.imports.suspicious.length > 0) {
@@ -292,7 +293,7 @@ function analyzePeFile(buffer, add) {
     add(
       'No Authenticode signature',
       'The PE security directory is empty, so the binary is not digitally signed and its publisher cannot be verified.',
-      1,
+      0,
     )
   }
   if (pe.imports.dlls.length > 0) {
@@ -348,14 +349,15 @@ function analyzeZipFile(buffer, detected, add) {
     )
   }
   if (zip.scriptEntries.length > 0) {
+    const droppers = zip.scriptEntries.filter((name) => /\.(vbs|vbe|wsf|wsh|hta|bat|cmd|ps1)$/i.test(name))
     add(
       'Script files inside the archive',
       `The archive contains scripts: ${zip.scriptEntries.slice(0, 6).join(', ')}.`,
-      2,
+      droppers.length > 0 ? 3 : 1,
     )
   }
   if (zip.encryptedEntries > 0) {
-    add('Encrypted archive entries', `${zip.encryptedEntries} entry/entries are password protected, preventing content inspection.`, 2)
+    add('Encrypted archive entries', `${zip.encryptedEntries} entry/entries are password protected, preventing content inspection.`, 1)
   }
   if (zip.pathTraversal.length > 0) {
     add('Unsafe archive paths', `Entries use absolute or parent-directory paths: ${zip.pathTraversal.slice(0, 4).join(', ')}.`, 4)
@@ -424,11 +426,13 @@ function analyzeImageFile(buffer, kind, add) {
     add('Image header invalid', 'The file does not match a valid image header for its declared type.', 3)
   }
   if (dimensions) add('Image dimensions', dimensions, 0)
-  if (image.trailingBytes > 0) {
+  // Cameras and editors often append a few bytes after the terminator. Only
+  // large appended blobs, or ones carrying a payload signature, are evidence.
+  if (image.trailingBytes > 4096) {
     add(
       'Data appended after the image end marker',
       `${formatBytes(image.trailingBytes)} of extra data follows the image terminator, a technique used to hide payloads.`,
-      image.trailingBytes > 4096 ? 5 : 3,
+      3,
     )
   }
   if (image.embeddedSignatures.length > 0) {
@@ -439,7 +443,7 @@ function analyzeImageFile(buffer, kind, add) {
     )
   }
   if (image.commentMarkers.length > 0) {
-    add('Image metadata chunks', `Contains ${image.commentMarkers.join(', ')}, which can carry hidden text.`, 1)
+    add('Image metadata chunks', `Contains ${image.commentMarkers.join(', ')}, which can carry hidden text.`, 0)
   }
 }
 

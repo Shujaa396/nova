@@ -125,6 +125,69 @@ export function isIdnHost(hostname) {
   return normalizeHostname(hostname).split('.').some((label) => label.startsWith('xn--'))
 }
 
+const CONFUSABLES = {
+  '0': 'o', '1': 'l', '3': 'e', '4': 'a', '5': 's', '7': 't', '@': 'a', '$': 's',
+  'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'у': 'y', 'х': 'x', 'і': 'i', 'ј': 'j',
+  'α': 'a', 'ε': 'e', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'υ': 'u', 'ν': 'v', 'κ': 'k',
+}
+
+// Short brand labels collide with ordinary words (live, office, apple, chase),
+// so they are never treated as typosquats on their own.
+const AMBIGUOUS_BRAND_LABELS = new Set(['live', 'office', 'apple', 'chase'])
+
+function foldConfusables(value) {
+  return value
+    .toLowerCase()
+    .replace(/[013457@$аеорсухіјαρτυνκ]/g, (character) => CONFUSABLES[character] || character)
+}
+
+function commonPrefixLength(a, b) {
+  let index = 0
+  while (index < a.length && index < b.length && a[index] === b[index]) index += 1
+  return index
+}
+
+function damerauLevenshtein(a, b) {
+  const rows = a.length + 1
+  const columns = b.length + 1
+  const distance = Array.from({ length: rows }, () => new Array(columns).fill(0))
+  for (let row = 0; row < rows; row += 1) distance[row][0] = row
+  for (let column = 0; column < columns; column += 1) distance[0][column] = column
+  for (let row = 1; row < rows; row += 1) {
+    for (let column = 1; column < columns; column += 1) {
+      const cost = a[row - 1] === b[column - 1] ? 0 : 1
+      distance[row][column] = Math.min(
+        distance[row - 1][column] + 1,
+        distance[row][column - 1] + 1,
+        distance[row - 1][column - 1] + cost,
+      )
+      if (row > 1 && column > 1 && a[row - 1] === b[column - 2] && a[row - 2] === b[column - 1]) {
+        distance[row][column] = Math.min(distance[row][column], distance[row - 2][column - 2] + cost)
+      }
+    }
+  }
+  return distance[a.length][b.length]
+}
+
+function isTyposquatLabel(hostLabel, brandLabel) {
+  if (!hostLabel || !brandLabel) return false
+  if (brandLabel.length < 5) return false
+  const host = foldConfusables(hostLabel)
+  const brand = foldConfusables(brandLabel)
+  if (host === brand) return hostLabel !== brandLabel
+  if (AMBIGUOUS_BRAND_LABELS.has(brand)) return false
+  const distance = damerauLevenshtein(host, brand)
+  if (distance === 1) return commonPrefixLength(host, brand) >= 2
+  if (distance === 2) return brand.length >= 8 && commonPrefixLength(host, brand) >= 4
+  return false
+}
+
+function tokensOf(value) {
+  return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+}
+
+const CREDENTIAL_PATH = /(login|log-in|signin|sign-in|verify|verification|account|password|passcode|secure|auth|update|billing|confirm|wallet)/i
+
 export function levenshtein(a, b) {
   if (a === b) return 0
   if (!a.length) return b.length
@@ -148,37 +211,40 @@ export function levenshtein(a, b) {
 export function inspectBrandUsage(hostname, pathname, search = '', text = '') {
   const host = normalizeHostname(hostname)
   const registrable = getRegistrableDomain(host)
-  const inUrl = `${host}${pathname}${search}`.toLowerCase()
-  const haystack = `${inUrl} ${text.slice(0, 20000).toLowerCase()}`
+  const hostTokens = tokensOf(host)
+  const pathTokens = tokensOf(`${pathname}${search}`)
+  const textTokens = new Set(tokensOf(text.slice(0, 20000)))
   const hostLabel = registrable.split('.')[0] || ''
+  const pathHasCredential = CREDENTIAL_PATH.test(pathname) || CREDENTIAL_PATH.test(search)
   const hits = []
 
   for (const entry of POPULAR_BRANDS) {
-    const mentioned = haystack.includes(entry.brand)
+    const brandTokens = tokensOf(entry.brand)
+    const mentioned = brandTokens.length > 0 && brandTokens.every((token) => textTokens.has(token))
+    const inHostname = brandTokens.some((token) => hostTokens.includes(token))
+    const inPath = pathHasCredential && brandTokens.some((token) => pathTokens.includes(token))
 
     // Typosquats are detected even when the brand is never spelled correctly.
     const typosquat = entry.domains.some((domain) => {
       const brandLabel = domain.split('.')[0]
-      if (brandLabel.length < 5 || !hostLabel) return false
-      const distance = levenshtein(hostLabel, brandLabel)
-      return distance > 0 && distance <= 2 && Math.abs(hostLabel.length - brandLabel.length) <= 2
+      return isTyposquatLabel(hostLabel, brandLabel)
     })
 
-    if (!mentioned && !typosquat) continue
+    if (!mentioned && !typosquat && !inHostname && !inPath) continue
 
     const owned = entry.domains.some(
       (domain) => registrable === domain || registrable.endsWith(`.${domain}`),
     )
-    const labelMentionsBrand = host.split('.').some((label) => label.includes(entry.brand))
     if (owned) {
-      hits.push({ brand: entry.brand, owned: true, inHostname: labelMentionsBrand, registrable, typosquat: false })
+      hits.push({ brand: entry.brand, owned: true, inHostname, inPath, inText: mentioned, registrable, typosquat: false })
       continue
     }
     hits.push({
       brand: entry.brand,
       owned: false,
-      inHostname: labelMentionsBrand,
-      inPath: inUrl.includes(entry.brand) && !labelMentionsBrand,
+      inHostname,
+      inPath,
+      inText: mentioned,
       typosquat,
       registrable,
     })
@@ -194,7 +260,7 @@ export function describeUrlRisk(url) {
   const subdomains = countSubdomainLabels(host, registrable)
 
   if (isIpLiteralHost(host)) {
-    indicators.push({ id: 'ip-literal', weight: 3, title: 'IP address used instead of a domain name' })
+    indicators.push({ id: 'ip-literal', weight: 4, title: 'IP address used instead of a domain name' })
   }
   if (isIdnHost(host)) {
     indicators.push({ id: 'idn-host', weight: 2, title: 'Internationalised (punycode) domain name' })
@@ -212,7 +278,7 @@ export function describeUrlRisk(url) {
     indicators.push({ id: 'long-host', weight: 0, title: 'Unusually long hostname' })
   }
   if (url.protocol === 'http:') {
-    indicators.push({ id: 'no-https', weight: 2, title: 'Link is served over plain HTTP' })
+    indicators.push({ id: 'no-https', weight: 1, title: 'Link is served over plain HTTP' })
   }
   if (isFreeHostingHost(host)) {
     indicators.push({ id: 'free-hosting', weight: 0, title: 'Hosted on a free website/cloud provider' })

@@ -73,6 +73,8 @@ export async function scanLink({ url: rawUrl }, options = {}) {
 
   for (const brand of target.brands) {
     if (brand.owned) continue
+    // A brand mentioned only in the surrounding text is not URL evidence.
+    if (!brand.typosquat && !brand.inHostname && !brand.inPath) continue
     if (brand.typosquat) {
       add(
         `Look-alike domain for ${brand.brand}`,
@@ -117,7 +119,7 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       add(
         'Domain has no address records',
         'DNS returned no A or AAAA records, so the host cannot currently be reached directly. This is typical for parked or recently removed phishing domains.',
-        3,
+        1,
       )
     }
     if (dns.records.MX && dns.records.MX.length > 0) {
@@ -182,14 +184,14 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       add(
         'Redirect chain',
         `The link resolved through ${chain.length - 1} redirect(s): ${chainText}`,
-        crossDomain.length > 0 ? 2 : 0,
+        crossDomain.length > 0 ? 1 : 0,
       )
       checks.push(makeCheck('Redirect analysis', 'ok', `${chain.length - 1} hop(s), ${crossDomain.length} on a different registrable domain.`))
       if (crossDomain.length >= 2) {
         add(
           'Multiple redirects across domains',
           `${crossDomain.length} hops left the original domain, which is commonly used to obscure the final landing page.`,
-          2,
+          1,
         )
       }
       const finalProtocol = new URL(page.finalUrl).protocol
@@ -205,7 +207,7 @@ export async function scanLink({ url: rawUrl }, options = {}) {
     }
 
     if (page.status >= 400) {
-      add(`Website returned HTTP ${page.status}`, 'The server did not return a normal page; content analysis was limited.', 1)
+      add(`Website returned HTTP ${page.status}`, 'The server did not return a normal page; content analysis was limited.', 0)
     }
 
     if (page.tls) {
@@ -333,8 +335,8 @@ export async function scanLink({ url: rawUrl }, options = {}) {
     if (html.objects.length > 0) {
       add('Embedded object/plugin content', `${html.objects.length} object/embed/applet element(s) can load external content.`, 1)
     }
-    if (html.inputs.file > 0) {
-      add('File upload input on the page', 'Requests for documents or ID scans are common in advance-fee and identity-theft scams.', 1)
+    if (html.inputs.file > 0 && passwordForms.length > 0) {
+      add('File upload input on the page', 'Requests for documents or ID scans are common in advance-fee and identity-theft scams.', 2)
     }
 
     const brandInTitle = target.brands.find((brand) => !brand.owned && brand.inHostname)
@@ -356,9 +358,6 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       }
     }
 
-    if (html.links.javascript > 0) {
-      add('javascript: links present', `${html.links.javascript} link(s) run inline script instead of navigating.`, 1)
-    }
     if (html.events.length > 10) {
       add('Heavy inline event-handler usage', `${html.events.length} inline event handler attribute(s) were found.`, 1)
     }

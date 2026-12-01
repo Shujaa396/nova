@@ -18,12 +18,11 @@ const SUBSYSTEMS = {
 
 const PACKER_SECTION_NAMES = ['UPX0', 'UPX1', 'UPX2', '.aspack', '.adata', '.themida', '.vmp0', '.vmp1', '.packed', '.petite', 'MPRESS1', 'MPRESS2']
 
+// Only APIs that are strongly associated with injection, hooking or dropping.
+// Ordinary loader, registry and network calls are common in signed software.
 const SUSPICIOUS_IMPORTS = [
   'VirtualAllocEx', 'WriteProcessMemory', 'CreateRemoteThread', 'NtUnmapViewOfSection',
-  'SetWindowsHookEx', 'GetAsyncKeyState', 'URLDownloadToFile', 'WinExec', 'ShellExecuteA',
-  'ShellExecuteW', 'CreateProcessA', 'CreateProcessW', 'LoadLibraryA', 'LoadLibraryW',
-  'GetProcAddress', 'InternetOpen', 'InternetReadFile', 'RegSetValueEx', 'CryptEncrypt',
-  'IsDebuggerPresent', 'CheckRemoteDebuggerPresent', 'AdjustTokenPrivileges',
+  'SetWindowsHookEx', 'URLDownloadToFile', 'WinExec',
 ]
 
 function readName(buffer, offset, maxLength = 64) {

@@ -137,6 +137,26 @@ test('a harmless extension mismatch is reported but stays below suspicious', asy
   assert.notEqual(report.severity, 'threat')
 })
 
+test('a zip of ordinary JavaScript source is not a dropper', async () => {
+  const zip = createZip([
+    { name: 'README.txt', data: 'Example project' },
+    { name: 'app.js', data: 'export const answer = 42' },
+  ])
+  const report = await scan(zip, 'source.zip')
+
+  assert.notEqual(report.severity, 'suspicious')
+  assert.notEqual(report.severity, 'threat')
+})
+
+test('tiny trailing bytes in an image are not treated as a hidden payload', async () => {
+  const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xd9]), Buffer.from('12345678')])
+  const report = await scan(jpeg, 'photo.jpg')
+
+  assert.ok(!report.findings.some((finding) => finding.title === 'Data appended after the image end marker'))
+  assert.notEqual(report.severity, 'suspicious')
+  assert.notEqual(report.severity, 'threat')
+})
+
 test('unsupported extensions and empty files are rejected', async () => {
   await assert.rejects(() => scan(Buffer.from('x'), 'payload.php'), (error) => error.code === 'UNSUPPORTED_FILE')
   await assert.rejects(() => scan(Buffer.alloc(0), 'empty.txt'), (error) => error.code === 'EMPTY_FILE')
