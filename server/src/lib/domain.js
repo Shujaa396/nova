@@ -203,23 +203,23 @@ export function describeUrlRisk(url) {
     indicators.push({ id: 'shortener', weight: 2, title: 'URL shortener hides the destination' })
   }
   if (SUSPICIOUS_TLDS.has(suffix)) {
-    indicators.push({ id: 'suspicious-tld', weight: 1, title: `Frequently abused top-level domain ".${suffix}"` })
+    indicators.push({ id: 'suspicious-tld', weight: 0, title: `Frequently abused top-level domain ".${suffix}"` })
   }
   if (subdomains >= 4) {
-    indicators.push({ id: 'deep-subdomains', weight: 1, title: `${subdomains} sub-domain levels before "${registrable}"` })
+    indicators.push({ id: 'deep-subdomains', weight: 0, title: `${subdomains} sub-domain levels before "${registrable}"` })
   }
   if (host.length > 40) {
-    indicators.push({ id: 'long-host', weight: 1, title: 'Unusually long hostname' })
+    indicators.push({ id: 'long-host', weight: 0, title: 'Unusually long hostname' })
   }
   if (url.protocol === 'http:') {
     indicators.push({ id: 'no-https', weight: 2, title: 'Link is served over plain HTTP' })
   }
   if (isFreeHostingHost(host)) {
-    indicators.push({ id: 'free-hosting', weight: 1, title: 'Hosted on a free website/cloud provider' })
+    indicators.push({ id: 'free-hosting', weight: 0, title: 'Hosted on a free website/cloud provider' })
   }
   const hyphenCount = (registrable.match(/-/g) || []).length
   if (hyphenCount >= 2) {
-    indicators.push({ id: 'hyphenated-domain', weight: 1, title: 'Domain name uses multiple hyphens' })
+    indicators.push({ id: 'hyphenated-domain', weight: 0, title: 'Domain name uses multiple hyphens' })
   }
   if (/@/.test(url.href.slice(0, url.href.indexOf(host)))) {
     indicators.push({ id: 'credential-url', weight: 3, title: 'URL embeds credentials before the host' })

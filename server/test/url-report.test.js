@@ -80,15 +80,16 @@ test('URL risk describes shorteners and raw addresses', () => {
 })
 
 test('weak URL traits alone cannot cross the suspicious threshold', () => {
-  for (const value of ['https://example.xyz/', 'http://example.com/', 'https://mysite.github.io/']) {
+  for (const value of ['https://example.xyz/', 'https://mysite.github.io/']) {
     const risk = describeUrlRisk(new URL(value))
     const score = risk.indicators.reduce((total, indicator) => total + indicator.weight, 0)
-    assert.equal(
-      severityFromScore(score, { suspicious: 5, threat: 10 }),
-      'unknown',
-      `${value} scored ${score} (${risk.indicators.map((indicator) => indicator.id).join(', ')})`,
-    )
+    assert.equal(score, 0, `${value} (${risk.indicators.map((indicator) => indicator.id).join(', ')})`)
+    assert.equal(severityFromScore(score, { suspicious: 5, threat: 10 }), 'safe')
   }
+
+  const plainHttp = describeUrlRisk(new URL('http://example.com/'))
+  const httpScore = plainHttp.indicators.reduce((total, indicator) => total + indicator.weight, 0)
+  assert.equal(severityFromScore(httpScore, { suspicious: 5, threat: 10 }), 'unknown')
 
   const raw = describeUrlRisk(new URL('http://45.33.32.156/verify'))
   const rawScore = raw.indicators.reduce((total, indicator) => total + indicator.weight, 0)
