@@ -67,6 +67,8 @@ export const config = {
   threatIntel: {
     virusTotalKey: process.env.VIRUSTOTAL_API_KEY || '',
     googleSafeBrowsingKey: process.env.GOOGLE_SAFE_BROWSING_API_KEY || '',
+    urlHausKey: process.env.URLHAUS_AUTH_KEY || '',
+    enablePublicIntel: process.env.NOVA_DISABLE_PUBLIC_INTEL !== '1',
     userAgent: 'NOVA-Scanner/1.0',
   },
 

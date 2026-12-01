@@ -39,45 +39,78 @@ const PATTERNS = [
   },
   {
     id: 'activex',
-    weight: 2,
+    weight: 3,
     title: 'ActiveX object instantiation',
     pattern: /new\s+ActiveXObject\s*\(/,
     explanation: 'Legacy ActiveX can launch local components and is heavily abused by malicious pages.',
   },
   {
     id: 'wscript',
-    weight: 3,
+    weight: 4,
     title: 'Windows Script Host access',
     pattern: /WScript\.(?:Shell|Network)|Shell\.Application|CreateObject\s*\(\s*['"]WScript/i,
     explanation: 'Script-host access can start local programs.',
   },
   {
-    id: 'powershell',
+    id: 'clickfix-clipboard',
+    weight: 7,
+    title: 'Clipboard command-execution trap (ClickFix)',
+    pattern:
+      /(?:navigator\.clipboard\.writeText|execCommand\s*\(\s*['"]copy['"])[\s\S]{0,220}\b(?:powershell(?:\.exe)?|mshta(?:\.exe)?|cmd(?:\.exe)?\s*\/c|certutil|curl\s+http|wget\s+http|irm\s+http|iex\b|rundll32|regsvr32)/i,
+    explanation:
+      'Copies an OS shell or PowerShell command into the clipboard, a hallmark of ClickFix / fake-CAPTCHA malware attacks.',
+  },
+  {
+    id: 'webhook-exfil',
+    weight: 8,
+    title: 'Client-side Telegram or Discord data exfiltration',
+    pattern: /https?:\/\/(?:api\.telegram\.org\/bot[0-9]+:[A-Za-z0-9_-]+|discord(?:app)?\.com\/api\/webhooks\/\d+\/[A-Za-z0-9_-]+)/i,
+    explanation:
+      'Browser script embeds a Telegram bot token or Discord webhook URL, a primary exfiltration channel for modern phishing kits.',
+  },
+  {
+    id: 'drainer-tx',
+    weight: 5,
+    title: 'Web3 asset-approval or transaction drainer pattern',
+    pattern:
+      /\b(?:setApprovalForAll|increaseAllowance|permit2|seaport)\b[\s\S]{0,180}\b(?:eth_sendTransaction|eth_signTypedData|personal_sign|0x[a-f0-9]{40})\b|\b(?:eth_signTypedData_v4|eth_sendTransaction)\b[\s\S]{0,180}\b(?:setApprovalForAll|approve|transferFrom)\b/i,
+    explanation:
+      'Constructs blind token approvals or signing prompts used by cryptocurrency wallet drainers.',
+  },
+  {
+    id: 'packed-eval',
     weight: 3,
-    title: 'PowerShell invocation from page script',
-    pattern: /powershell(?:\.exe)?\b/i,
-    explanation: 'Page scripts invoking PowerShell usually attempt to run local commands.',
+    title: 'Packed or obfuscator-generated JavaScript',
+    pattern: /eval\s*\(\s*function\s*\(\s*p\s*,\s*a\s*,\s*c\s*,\s*k\s*,\s*e\s*,|_0x[a-f0-9]{4,6}\s*\(/,
+    explanation: 'Matches Dean Edwards packer or commercial obfuscator signatures used to conceal phishing/drainer logic.',
   },
   {
     id: 'clipboard',
-    weight: 2,
+    weight: 1,
     title: 'Clipboard read / write access',
     pattern: /navigator\.clipboard\.(?:readText|writeText)|execCommand\s*\(\s*['"]copy/i,
-    explanation: 'Clipboard manipulation is used to swap crypto wallet addresses or plant commands.',
+    explanation: 'Clipboard manipulation can swap crypto wallet addresses or plant commands when combined with other risks.',
   },
   {
     id: 'key-capture',
-    weight: 2,
+    weight: 1,
     title: 'Keyboard event capture',
     pattern: /addEventListener\s*\(\s*['"]key(?:down|press|up)['"]/,
-    explanation: 'Key handlers can collect typed credentials when combined with credential forms.',
+    explanation: 'Key handlers can collect typed credentials when combined with credential forms or exfiltration.',
+  },
+  {
+    id: 'wallet-secret-prompt',
+    weight: 2,
+    title: 'Crypto wallet recovery phrase prompt',
+    pattern: /(?:enter|import|restore|verify|confirm|input|placeholder|prompt)[^.\n]{0,40}\b(?:seed phrase|recovery phrase|mnemonic|private key)\b/i,
+    explanation: 'Prompting for wallet recovery secrets in a web script is a hallmark of crypto theft.',
   },
   {
     id: 'wallet',
-    weight: 3,
-    title: 'Crypto wallet / seed phrase prompt',
-    pattern: /\b(seed phrase|recovery phrase|mnemonic|private key|connect wallet|walletconnect)\b/i,
-    explanation: 'Requests for wallet secrets are a hallmark of crypto theft.',
+    weight: 1,
+    title: 'Web3 wallet connection logic',
+    pattern: /\b(?:connect wallet|walletconnect)\b/i,
+    explanation: 'Web3 wallet connection routines; benign on legitimate dApps, risky on suspicious or newly registered domains.',
   },
   {
     id: 'hidden-iframe',
@@ -92,6 +125,13 @@ const PATTERNS = [
     title: 'Cookie / storage exfiltration pattern',
     pattern: /document\.cookie[\s\S]{0,80}(?:fetch|XMLHttpRequest|\.send|Image\s*\()/i,
     explanation: 'Reading cookies and sending them elsewhere can indicate session theft.',
+  },
+  {
+    id: 'anti-devtools',
+    weight: 2,
+    title: 'Anti-inspection or debugger trap',
+    pattern: /\bdebugger\s*;[\s\S]{0,120}(?:setInterval|while\s*\()|oncontextmenu\s*=\s*(?:function\s*\(\)\s*\{\s*return\s+false|\(\)\s*=>\s*false)/i,
+    explanation: 'Blocking right-click or looping debugger statements is frequently used to hinder phishing-page inspection.',
   },
   {
     id: 'redirect',
@@ -116,6 +156,13 @@ const SHELL_PATTERNS = [
     title: 'In-memory PowerShell execution',
     pattern: /\b(?:IEX|Invoke-Expression)\b|DownloadString\s*\(|Invoke-WebRequest|Net\.WebClient/i,
     explanation: 'Downloads and runs code directly in memory, a classic loader pattern.',
+  },
+  {
+    id: 'powershell',
+    weight: 3,
+    title: 'PowerShell invocation from script',
+    pattern: /powershell(?:\.exe)?\b/i,
+    explanation: 'Scripts invoking PowerShell attempt to run local commands.',
   },
   {
     id: 'certutil',
@@ -205,7 +252,7 @@ export function analyzeJavaScript(source, { sourceName = 'inline script' } = {})
     indicators.push({
       id: 'hex-obfuscation',
       title: 'Heavy hex-escape obfuscation',
-      weight: 1,
+      weight: 2,
       explanation: `${hexEscapes} hex escapes make up ${(hexDensity * 100).toFixed(1)}% of this source, suggesting deliberately obfuscated code.`,
       source: sourceName,
     })
@@ -248,7 +295,7 @@ export function analyzeCommandScript(source) {
       })
     }
   }
-  if (/\bcmd(?:\.exe)?\s*\/c\b/i.test(source) || /\bpowershell\b/i.test(source)) {
+  if (/\bcmd(?:\.exe)?\s*\/c\b/i.test(source)) {
     combined.indicators.push({
       id: 'shell-invocation',
       title: 'Shell command execution',

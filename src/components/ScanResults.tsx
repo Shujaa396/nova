@@ -20,9 +20,27 @@ const checkStyles: Record<ScanCheckStatus, { label: string; color: string; class
   skipped: { label: 'skipped', color: '#8b9098', className: 'text-muted' },
 }
 
+const layerDotColors: Record<ScanSeverity, { dot: string; label: string }> = {
+  safe: { dot: '#1f9d63', label: 'Clear' },
+  suspicious: { dot: '#d99a00', label: 'Caution' },
+  threat: { dot: '#d92d20', label: 'Danger' },
+  unknown: { dot: '#8b9098', label: 'Unverified' },
+}
+
 function formatTimestamp(value: string): string {
   const date = new Date(value)
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+}
+
+function formatAge(ageDays: number): string {
+  if (ageDays < 1) return 'Today (< 1 day)'
+  if (ageDays < 30) return `${ageDays} day${ageDays === 1 ? '' : 's'}`
+  if (ageDays < 365) {
+    const months = Math.floor(ageDays / 30)
+    return `${months} month${months === 1 ? '' : 's'}`
+  }
+  const years = Math.floor(ageDays / 365)
+  return `${years} year${years === 1 ? '' : 's'}`
 }
 
 export function ScanResults({ result, onBack }: ScanResultsProps) {
@@ -38,6 +56,10 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
   )
   const checks = engine?.checks ?? []
   const checksPassed = checks.filter((check) => check.status === 'ok').length
+  const layers = engine?.layers ?? []
+  const categories = engine?.categories ?? []
+  const riskScore = engine?.riskScore
+  const domainInfo = engine?.domainInfo
   const unknowns = result.severity === 'unknown'
   const tone = unknowns ? '#8b9098' : result.severity === 'threat' ? '#d92d20' : result.severity === 'suspicious' ? '#d99a00' : '#1f9d63'
 
@@ -66,13 +88,20 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
             aria-hidden="true"
           />
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Verdict</p>
-            <span
-              className={`rounded-full px-2.5 py-1 nova-mono text-[9.5px] uppercase tracking-[0.08em] ${style.chip}`}
-            >
-              {style.label}
-            </span>
+            <div className="flex items-center gap-2">
+              {typeof riskScore === 'number' && (
+                <span className="rounded-full bg-ink/[0.06] px-2.5 py-1 nova-mono text-[9.5px] uppercase tracking-[0.08em] text-body/80">
+                  Risk {riskScore}/100
+                </span>
+              )}
+              <span
+                className={`rounded-full px-2.5 py-1 nova-mono text-[9.5px] uppercase tracking-[0.08em] ${style.chip}`}
+              >
+                {style.label}
+              </span>
+            </div>
           </div>
 
           <div className="mt-6">
@@ -83,6 +112,19 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
             {result.verdict}
           </h2>
           <p className="mt-3 text-[14px] leading-[1.65] text-body/80">{result.summary}</p>
+
+          {categories.length > 0 && (
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {categories.map((cat) => (
+                <span
+                  key={cat}
+                  className="rounded-full border border-ink/10 bg-white/75 px-2.5 py-0.5 nova-mono text-[9.5px] uppercase tracking-[0.07em] text-body/80"
+                >
+                  {cat}
+                </span>
+              ))}
+            </div>
+          )}
 
           <dl className="mt-6 grid grid-cols-3 gap-3 border-t border-ink/10 pt-5">
             <div>
@@ -96,15 +138,51 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
               </dd>
             </div>
             <div>
-              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">Mode</dt>
-              <dd className="mt-1 text-[15px] leading-[22px] text-ink">Static</dd>
+              <dt className="nova-mono text-[9px] uppercase tracking-[0.09em] text-muted">
+                {domainInfo?.ageDays != null ? 'Domain Age' : 'Mode'}
+              </dt>
+              <dd className="mt-1 text-[15px] leading-[22px] text-ink">
+                {domainInfo?.ageDays != null ? formatAge(domainInfo.ageDays) : 'Static'}
+              </dd>
             </div>
           </dl>
 
+          {layers.length > 0 && (
+            <div className="mt-6 border-t border-ink/10 pt-5">
+              <p className="nova-mono text-[9.5px] uppercase tracking-[0.09em] text-muted">Signal layers</p>
+              <ul className="mt-3 space-y-2">
+                {layers.map((layer) => {
+                  const meta = layerDotColors[layer.status] || layerDotColors.unknown
+                  return (
+                    <li
+                      key={layer.name}
+                      className="flex items-center justify-between gap-3 rounded-xl border border-ink/8 bg-white/60 px-3 py-2 text-[12px]"
+                    >
+                      <div className="flex min-w-0 items-center gap-2.5">
+                        <span
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{
+                            backgroundColor: meta.dot,
+                            boxShadow: `0 0 8px ${meta.dot}66`,
+                          }}
+                          aria-hidden="true"
+                        />
+                        <span className="font-medium text-ink">{layer.name}</span>
+                      </div>
+                      <span className="truncate nova-mono text-[10px] text-body/70" title={layer.detail}>
+                        {layer.detail || meta.label}
+                      </span>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+
           {intelUnavailable && (
-            <p className="mt-5 border-l-2 border-[#d99a00] pl-3 text-[12px] leading-5 text-body/70">
-              No external reputation provider is configured. The result reflects local analysis only and is not
-              a reputation-certified clean verdict.
+            <p className="mt-5 border-l-2 border-ink/20 pl-3 text-[12px] leading-5 text-body/70">
+              No external API key (VirusTotal / Safe Browsing) is configured. Verdict reflects NOVA’s static inspection
+              and live public security feeds.
             </p>
           )}
         </div>
@@ -123,8 +201,8 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
             <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#1f9d63]/20 bg-[#1f9d63]/[0.06] p-4">
               <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-[#1f9d63]" aria-hidden="true" />
               <p className="text-[13px] leading-[1.6] text-body/75">
-                Nothing dangerous surfaced in the checks that ran. Treat this as “no indicators found”, not as a
-                guarantee.
+                Nothing dangerous surfaced in the checks that ran. Treat this as “no indicators found”, not as an
+                absolute guarantee.
               </p>
             </div>
           ) : (

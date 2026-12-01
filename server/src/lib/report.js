@@ -33,6 +33,23 @@ export function makeFinding(title, explanation, severity = 'unknown') {
   return { title, explanation, severity }
 }
 
+export function makeLayer(name, status, detail) {
+  return { name, status, detail }
+}
+
+export function computeRiskScore(score, severity, { threatThreshold = 10 } = {}) {
+  if (severity === 'threat') {
+    return Math.min(100, Math.max(78, Math.round((score / Math.max(1, threatThreshold)) * 65 + 25)))
+  }
+  if (severity === 'suspicious') {
+    return Math.min(77, Math.max(40, Math.round((score / Math.max(1, threatThreshold)) * 65)))
+  }
+  if (severity === 'unknown') {
+    return Math.min(39, Math.max(15, score * 10))
+  }
+  return 0
+}
+
 /**
  * Builds the report shape the NOVA frontend renders. Only evidence gathered by
  * the backend is included; nothing here is generated for display purposes.
@@ -47,6 +64,10 @@ export function buildReport({
   hashes = undefined,
   extractedText = undefined,
   methodology = undefined,
+  riskScore = undefined,
+  categories = undefined,
+  domainInfo = undefined,
+  layers = undefined,
 }) {
   const ordered = [...findings].sort(
     (a, b) => (SEVERITY_ORDER[b.severity] ?? 0) - (SEVERITY_ORDER[a.severity] ?? 0),
@@ -56,7 +77,7 @@ export function buildReport({
     severity,
     verdict: VERDICTS[severity] || VERDICTS.unknown,
     summary,
-    findings: ordered.slice(0, 12),
+    findings: ordered.slice(0, 14),
     timestamp: new Date().toISOString(),
     source,
     mode: 'live',
@@ -68,6 +89,10 @@ export function buildReport({
       hashes,
       extractedText,
       methodology,
+      riskScore,
+      categories,
+      domainInfo,
+      layers,
       executedContent: false,
     },
   }

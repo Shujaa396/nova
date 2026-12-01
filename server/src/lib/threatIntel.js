@@ -1,7 +1,29 @@
+import { isIP } from 'node:net'
 import { config } from '../config.js'
+import { isReservedTestDomain } from './domain.js'
 
 const VT_BASE = 'https://www.virustotal.com/api/v3'
 const GSB_ENDPOINT = 'https://safebrowsing.googleapis.com/v4/threatMatches:find'
+const URLHAUS_URL_ENDPOINT = 'https://urlhaus-api.abuse.ch/v1/url/'
+const URLHAUS_HOST_ENDPOINT = 'https://urlhaus-api.abuse.ch/v1/host/'
+const CF_DOH_STANDARD = 'https://cloudflare-dns.com/dns-query'
+const CF_DOH_SECURITY = 'https://security.cloudflare-dns.com/dns-query'
+const OPENPHISH_FEED_URL = 'https://openphish.com/feed.txt'
+const RDAP_BASE = 'https://rdap.org/domain'
+
+const OPENPHISH_TTL_MS = 6 * 3600 * 1000
+const OPENPHISH_RETRY_BACKOFF_MS = 10 * 60 * 1000
+const RDAP_CACHE_TTL_MS = 60 * 60 * 1000
+
+const openPhishCache = {
+  urls: new Set(),
+  hostsWithPath: new Set(),
+  fetchedAt: 0,
+  failedAt: 0,
+  inflight: null,
+}
+
+const rdapCache = new Map()
 
 function vtUrlId(url) {
   return Buffer.from(url).toString('base64url')
@@ -14,8 +36,13 @@ function statsToStatus(stats) {
   const harmless = stats.harmless || 0
   const undetected = stats.undetected || 0
   const total = malicious + suspicious + harmless + undetected + (stats.timeout || 0)
-  if (malicious > 0) return { status: 'malicious', detections: malicious + suspicious, total }
-  if (suspicious > 0) return { status: 'suspicious', detections: suspicious, total }
+  // Require 2+ engines when a large panel scanned, to prevent single-engine VT false positives.
+  if (malicious >= 2 || (malicious === 1 && total < 20)) {
+    return { status: 'malicious', detections: malicious + suspicious, total }
+  }
+  if (malicious === 1 || suspicious > 0) {
+    return { status: 'suspicious', detections: malicious + suspicious, total }
+  }
   if (harmless > 0) return { status: 'clean', detections: 0, total }
   return { status: 'unknown', detections: 0, total }
 }
@@ -182,9 +209,303 @@ async function gsbLookup(url, apiKey) {
   }
 }
 
+async function urlHausLookupUrl(url, authKey) {
+  const form = new URLSearchParams({ url })
+  const response = await fetch(URLHAUS_URL_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'Auth-Key': authKey,
+    },
+    body: form.toString(),
+    signal: AbortSignal.timeout(config.timeouts.threatIntel),
+  })
+  if (!response.ok) {
+    return { provider: 'URLhaus', target: 'url', status: 'error', detail: `URLhaus responded with HTTP ${response.status}.` }
+  }
+  const payload = await response.json()
+  if (payload.query_status === 'ok' && payload.url_status) {
+    return {
+      provider: 'URLhaus',
+      target: 'url',
+      status: 'malicious',
+      detections: 1,
+      total: 1,
+      detail: `URLhaus lists this URL (${payload.threat || 'malware'}, status: ${payload.url_status}).`,
+      permalink: payload.urlhaus_reference || undefined,
+    }
+  }
+  return {
+    provider: 'URLhaus',
+    target: 'url',
+    status: 'unknown',
+    detections: 0,
+    total: 0,
+    detail: 'URLhaus has no malware record for this URL.',
+  }
+}
+
+async function urlHausLookupDomain(domain, authKey) {
+  const form = new URLSearchParams({ host: domain })
+  const response = await fetch(URLHAUS_HOST_ENDPOINT, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/x-www-form-urlencoded',
+      'Auth-Key': authKey,
+    },
+    body: form.toString(),
+    signal: AbortSignal.timeout(config.timeouts.threatIntel),
+  })
+  if (!response.ok) {
+    return { provider: 'URLhaus', target: 'domain', status: 'error', detail: `URLhaus responded with HTTP ${response.status}.` }
+  }
+  const payload = await response.json()
+  if (payload.query_status === 'ok' && Number(payload.url_count || 0) > 0) {
+    const active = (payload.urls || []).filter((entry) => entry.url_status === 'online').length
+    return {
+      provider: 'URLhaus',
+      target: 'domain',
+      status: active > 0 ? 'malicious' : 'suspicious',
+      detections: Number(payload.url_count),
+      total: Number(payload.url_count),
+      detail: `URLhaus recorded ${payload.url_count} malware URL(s) on this host (${active} online).`,
+      permalink: payload.urlhaus_reference || undefined,
+    }
+  }
+  return {
+    provider: 'URLhaus',
+    target: 'domain',
+    status: 'unknown',
+    detections: 0,
+    total: 0,
+    detail: 'No URLhaus malware host record.',
+  }
+}
+
+function isPublicLookupDomain(domain) {
+  if (!domain || isIP(domain)) return false
+  if (isReservedTestDomain(domain)) return false
+  return domain.includes('.')
+}
+
+async function queryCloudflareDoh(endpoint, name, type = 'A') {
+  const url = `${endpoint}?name=${encodeURIComponent(name)}&type=${encodeURIComponent(type)}`
+  const response = await fetch(url, {
+    headers: { accept: 'application/dns-json' },
+    signal: AbortSignal.timeout(3500),
+  })
+  if (!response.ok) return null
+  return response.json()
+}
+
+function hasNullRouteAnswer(dohJson) {
+  const answers = Array.isArray(dohJson?.Answer) ? dohJson.Answer : []
+  return answers.some((record) => record.data === '0.0.0.0' || record.data === '::')
+}
+
+function hasRoutableAnswer(dohJson) {
+  const answers = Array.isArray(dohJson?.Answer) ? dohJson.Answer : []
+  return answers.some((record) => record.data && record.data !== '0.0.0.0' && record.data !== '::')
+}
+
+/**
+ * Queries Cloudflare's malware-blocking DNS (1.1.1.2) vs standard 1.1.1.1 over HTTPS.
+ * Blocked malware/phishing domains resolve on 1.1.1.1 and return 0.0.0.0 on 1.1.1.2.
+ */
+export async function checkCloudflareSecurityDns(domain) {
+  if (!isPublicLookupDomain(domain)) {
+    return { status: 'skipped', blocked: false, detail: 'Skipped for non-public/test host.' }
+  }
+  try {
+    const [securityA, standardA] = await Promise.all([
+      queryCloudflareDoh(CF_DOH_SECURITY, domain, 'A'),
+      queryCloudflareDoh(CF_DOH_STANDARD, domain, 'A'),
+    ])
+    if (!securityA || !standardA) {
+      return { status: 'unavailable', blocked: false, detail: 'Cloudflare Security DNS did not answer.' }
+    }
+    if (hasNullRouteAnswer(securityA) && hasRoutableAnswer(standardA)) {
+      return {
+        provider: 'Cloudflare Security DNS',
+        target: 'domain',
+        status: 'malicious',
+        blocked: true,
+        detections: 1,
+        total: 1,
+        detail: `Cloudflare Security DNS (1.1.1.2) actively blocks ${domain} as a malware or phishing domain.`,
+      }
+    }
+    return {
+      provider: 'Cloudflare Security DNS',
+      target: 'domain',
+      status: 'not-blocked',
+      blocked: false,
+      detail: `Cloudflare Security DNS (1.1.1.2) does not block ${domain}.`,
+    }
+  } catch (error) {
+    return {
+      status: 'unavailable',
+      blocked: false,
+      detail: `Cloudflare Security DNS unavailable (${error.message}).`,
+    }
+  }
+}
+
+async function ensureOpenPhishLoaded() {
+  const now = Date.now()
+  if (openPhishCache.urls.size > 0 && now - openPhishCache.fetchedAt < OPENPHISH_TTL_MS) {
+    return true
+  }
+  if (openPhishCache.failedAt && now - openPhishCache.failedAt < OPENPHISH_RETRY_BACKOFF_MS) {
+    return false
+  }
+  if (openPhishCache.inflight) return openPhishCache.inflight
+
+  openPhishCache.inflight = (async () => {
+    try {
+      const response = await fetch(OPENPHISH_FEED_URL, {
+        headers: { accept: 'text/plain', 'user-agent': config.threatIntel.userAgent },
+        signal: AbortSignal.timeout(3500),
+      })
+      if (!response.ok) {
+        openPhishCache.failedAt = Date.now()
+        return false
+      }
+      const text = await response.text()
+      const urls = new Set()
+      const hostsWithPath = new Set()
+      for (const line of text.split(/\r?\n/)) {
+        const trimmed = line.trim()
+        if (!trimmed || !trimmed.startsWith('http')) continue
+        urls.add(trimmed)
+        try {
+          const parsed = new URL(trimmed)
+          hostsWithPath.add(`${parsed.hostname.toLowerCase()}${parsed.pathname}`)
+        } catch {
+          /* ignore malformed feed line */
+        }
+      }
+      if (urls.size > 0) {
+        openPhishCache.urls = urls
+        openPhishCache.hostsWithPath = hostsWithPath
+        openPhishCache.fetchedAt = Date.now()
+        openPhishCache.failedAt = 0
+        return true
+      }
+      openPhishCache.failedAt = Date.now()
+      return false
+    } catch {
+      openPhishCache.failedAt = Date.now()
+      return false
+    } finally {
+      openPhishCache.inflight = null
+    }
+  })()
+
+  return openPhishCache.inflight
+}
+
+export async function checkOpenPhish(urls = []) {
+  const candidates = urls.filter((raw) => {
+    try {
+      return isPublicLookupDomain(new URL(raw).hostname)
+    } catch {
+      return false
+    }
+  })
+  if (candidates.length === 0) return null
+  const loaded = await ensureOpenPhishLoaded()
+  if (!loaded) return { status: 'unavailable', matched: false, detail: 'OpenPhish community feed unavailable.' }
+
+  for (const candidate of candidates) {
+    const withoutSlash = candidate.replace(/\/+$/, '')
+    let hostPath = null
+    try {
+      const parsed = new URL(candidate)
+      hostPath = `${parsed.hostname.toLowerCase()}${parsed.pathname}`
+    } catch {
+      hostPath = null
+    }
+    if (
+      openPhishCache.urls.has(candidate) ||
+      openPhishCache.urls.has(withoutSlash) ||
+      (hostPath && openPhishCache.hostsWithPath.has(hostPath))
+    ) {
+      return {
+        provider: 'OpenPhish',
+        target: 'url',
+        status: 'malicious',
+        matched: true,
+        detections: 1,
+        total: 1,
+        detail: `Matched active phishing URL in the OpenPhish community feed (${openPhishCache.urls.size} active entries).`,
+      }
+    }
+  }
+  return {
+    provider: 'OpenPhish',
+    target: 'url',
+    status: 'not-listed',
+    matched: false,
+    detail: `Not listed in OpenPhish community feed (${openPhishCache.urls.size} active entries checked).`,
+  }
+}
+
+/**
+ * Fetches domain registration metadata via standard IETF RDAP (no API key).
+ */
+export async function lookupRdapDomain(domain) {
+  if (!isPublicLookupDomain(domain)) return null
+  const key = domain.toLowerCase()
+  const cached = rdapCache.get(key)
+  if (cached && Date.now() - cached.cachedAt < RDAP_CACHE_TTL_MS) {
+    return cached.value
+  }
+
+  try {
+    const response = await fetch(`${RDAP_BASE}/domain/${encodeURIComponent(key)}`, {
+      headers: { accept: 'application/rdap+json, application/json' },
+      signal: AbortSignal.timeout(4000),
+    })
+    if (!response.ok) return null
+    const payload = await response.json()
+    const events = Array.isArray(payload.events) ? payload.events : []
+    const regEvent = events.find((ev) => ev.eventAction === 'registration')
+    const expEvent = events.find((ev) => ev.eventAction === 'expiration')
+    const changedEvent = events.find((ev) => ev.eventAction === 'last changed')
+
+    let registrar = null
+    for (const entity of payload.entities || []) {
+      if (Array.isArray(entity.roles) && entity.roles.includes('registrar')) {
+        const vcard = entity.vcardArray?.[1]
+        if (Array.isArray(vcard)) {
+          const fn = vcard.find((row) => Array.isArray(row) && row[0] === 'fn')
+          if (fn && typeof fn[3] === 'string') registrar = fn[3]
+        }
+        if (!registrar && entity.handle) registrar = entity.handle
+        break
+      }
+    }
+
+    const creationDate = regEvent?.eventDate ? new Date(regEvent.eventDate).toISOString() : null
+    const value = {
+      domain: key,
+      creationDate,
+      expirationDate: expEvent?.eventDate || null,
+      lastChangedDate: changedEvent?.eventDate || null,
+      registrar,
+    }
+    rdapCache.set(key, { value, cachedAt: Date.now() })
+    return value
+  } catch {
+    return null
+  }
+}
+
 export function getIntelProviders(overrides = {}) {
   const virusTotalKey = overrides.virusTotalKey ?? config.threatIntel.virusTotalKey
   const gsbKey = overrides.googleSafeBrowsingKey ?? config.threatIntel.googleSafeBrowsingKey
+  const urlHausKey = overrides.urlHausKey ?? config.threatIntel.urlHausKey
 
   const providers = []
   if (virusTotalKey) {
@@ -203,6 +524,14 @@ export function getIntelProviders(overrides = {}) {
       lookupUrl: (url) => gsbLookup(url, gsbKey),
     })
   }
+  if (urlHausKey) {
+    providers.push({
+      id: 'urlhaus',
+      label: 'URLhaus',
+      lookupUrl: (url) => urlHausLookupUrl(url, urlHausKey),
+      lookupDomain: (domain) => urlHausLookupDomain(domain, urlHausKey),
+    })
+  }
   return providers
 }
 
@@ -213,26 +542,49 @@ export function intelAvailability(overrides = {}) {
     providers: providers.map((provider) => provider.label),
     virusTotal: Boolean(overrides.virusTotalKey ?? config.threatIntel.virusTotalKey),
     googleSafeBrowsing: Boolean(overrides.googleSafeBrowsingKey ?? config.threatIntel.googleSafeBrowsingKey),
+    urlHaus: Boolean(overrides.urlHausKey ?? config.threatIntel.urlHausKey),
+    publicFeeds: config.threatIntel.enablePublicIntel ? ['Cloudflare Security DNS', 'OpenPhish', 'RDAP'] : [],
   }
 }
 
 /**
- * Queries every configured provider for the given targets and aggregates the
- * answers. "clean" is only returned when a provider positively cleared the
- * target; silence, rate limits and errors are reported as unavailable.
+ * Queries every configured provider plus (for public URLs/domains) keyless
+ * live security feeds (Cloudflare Security DNS, OpenPhish, RDAP).
+ * "clean" is only returned when a full reputation provider positively cleared
+ * the target; public feed hits immediately escalate to "malicious".
  */
-export async function lookupReputation(targets, { providers = getIntelProviders() } = {}) {
+export async function lookupReputation(
+  targets,
+  {
+    providers = getIntelProviders(),
+    publicIntel = config.threatIntel.enablePublicIntel,
+  } = {},
+) {
   const results = []
   const sources = providers.map((provider) => ({ name: provider.label, status: 'queried' }))
+  const publicChecks = []
 
-  if (providers.length === 0) {
-    return {
-      status: 'unavailable',
-      available: false,
-      results: [],
-      sources: [],
-      detail: 'No threat-intelligence provider is configured. NOVA cannot verify this submission against external reputation data.',
+  const hasUrlOrDomainTargets = (targets.urls?.length || 0) > 0 || (targets.domains?.length || 0) > 0
+  const publicDomains = (targets.domains || []).filter(isPublicLookupDomain)
+  const publicUrls = (targets.urls || []).filter((raw) => {
+    try {
+      return isPublicLookupDomain(new URL(raw).hostname)
+    } catch {
+      return false
     }
+  })
+
+  // Run keyless live checks in parallel with configured API providers for real public targets.
+  let publicPromise = Promise.resolve({ cfChecks: [], openPhish: null, rdapRecords: [] })
+  if (publicIntel && hasUrlOrDomainTargets && (publicDomains.length > 0 || publicUrls.length > 0)) {
+    publicPromise = (async () => {
+      const [cfChecks, openPhish, rdapRecords] = await Promise.all([
+        Promise.all(publicDomains.slice(0, 2).map((domain) => checkCloudflareSecurityDns(domain))),
+        checkOpenPhish(publicUrls),
+        Promise.all(publicDomains.slice(0, 2).map((domain) => lookupRdapDomain(domain))),
+      ])
+      return { cfChecks, openPhish, rdapRecords: rdapRecords.filter(Boolean) }
+    })()
   }
 
   for (const provider of providers) {
@@ -274,6 +626,45 @@ export async function lookupReputation(targets, { providers = getIntelProviders(
     }
   }
 
+  const publicData = await publicPromise
+  for (const cf of publicData.cfChecks) {
+    if (cf.provider) {
+      publicChecks.push({ name: cf.provider, status: cf.status, detail: cf.detail })
+      sources.push({ name: cf.provider, status: cf.status === 'malicious' ? 'flagged' : 'checked' })
+      if (cf.status === 'malicious') results.push(cf)
+    }
+  }
+  if (publicData.openPhish && publicData.openPhish.provider) {
+    const op = publicData.openPhish
+    publicChecks.push({ name: op.provider, status: op.status, detail: op.detail })
+    sources.push({ name: op.provider, status: op.status === 'malicious' ? 'flagged' : 'checked' })
+    if (op.status === 'malicious') results.push(op)
+  }
+
+  const rdapDomain = publicData.rdapRecords[0] || null
+  if (rdapDomain?.creationDate && !results.some((r) => r.target === 'domain' && r.creationDate)) {
+    results.push({
+      provider: 'RDAP',
+      target: 'domain',
+      status: 'info',
+      detail: `Registered ${rdapDomain.creationDate}${rdapDomain.registrar ? ` via ${rdapDomain.registrar}` : ''}.`,
+      creationDate: rdapDomain.creationDate,
+      registrar: rdapDomain.registrar,
+    })
+  }
+
+  if (providers.length === 0 && results.filter((r) => ['malicious', 'suspicious'].includes(r.status)).length === 0) {
+    return {
+      status: 'unavailable',
+      available: false,
+      results,
+      sources,
+      publicChecks,
+      rdap: rdapDomain,
+      detail: 'No full reputation API provider is configured; local heuristics and public live feeds ran where applicable.',
+    }
+  }
+
   const malicious = results.filter((result) => result.status === 'malicious')
   const suspicious = results.filter((result) => result.status === 'suspicious')
   const clean = results.filter((result) => result.status === 'clean')
@@ -297,9 +688,11 @@ export async function lookupReputation(targets, { providers = getIntelProviders(
     available: status !== 'unavailable',
     results,
     sources,
+    publicChecks,
+    rdap: rdapDomain,
     detail,
     configuredProviders: providers.map((provider) => provider.label),
   }
 }
 
-export const __testing = { vtUrlId, statsToStatus }
+export const __testing = { vtUrlId, statsToStatus, hasNullRouteAnswer, hasRoutableAnswer }

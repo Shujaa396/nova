@@ -1,11 +1,13 @@
 import http from 'node:http'
 import https from 'node:https'
+import zlib from 'node:zlib'
 import { isIP } from 'node:net'
 import { config } from '../config.js'
 import { scanErrors } from './errors.js'
 import { resolvePublicAddress } from './dns.js'
 
-const USER_AGENT = 'NOVA-Scanner/1.0 (defensive URL inspection; static HTML analysis only)'
+const USER_AGENT =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
 const TEXTUAL_TYPES = [
   'text/',
   'application/xhtml+xml',
@@ -28,6 +30,14 @@ function normalizeHeaders(headers) {
   return result
 }
 
+function createDecompressor(contentEncoding = '') {
+  const enc = contentEncoding.toLowerCase().trim()
+  if (enc === 'gzip' || enc === 'x-gzip') return zlib.createGunzip()
+  if (enc === 'deflate') return zlib.createInflate()
+  if (enc === 'br') return zlib.createBrotliDecompress()
+  return null
+}
+
 function requestOnce(url, address, family, { timeoutMs, maxBytes, signal }) {
   return new Promise((resolve, reject) => {
     const isHttps = url.protocol === 'https:'
@@ -45,10 +55,10 @@ function requestOnce(url, address, family, { timeoutMs, maxBytes, signal }) {
       method: 'GET',
       headers: {
         'user-agent': USER_AGENT,
-        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.5',
-        'accept-language': 'en',
-        // No compression: keeps byte accounting and analysis exact.
-        'accept-encoding': 'identity',
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'accept-language': 'en-US,en;q=0.9',
+        'accept-encoding': 'gzip, deflate, br',
+        'upgrade-insecure-requests': '1',
         connection: 'close',
       },
       // Pin the connection to the address that was validated a moment ago,
@@ -97,12 +107,20 @@ function requestOnce(url, address, family, { timeoutMs, maxBytes, signal }) {
         return
       }
 
-      response.on('data', (chunk) => {
+      const decompressor = createDecompressor(headers['content-encoding'])
+      const stream = decompressor ? response.pipe(decompressor) : response
+
+      if (decompressor) {
+        response.on('error', (error) => finish(reject, mapNetworkError(error)))
+      }
+
+      stream.on('data', (chunk) => {
         if (bytesRead + chunk.length > maxBytes) {
           const remaining = Math.max(0, maxBytes - bytesRead)
           if (remaining > 0) chunks.push(chunk.subarray(0, remaining))
           bytesRead += remaining
           truncated = true
+          if (decompressor) decompressor.destroy()
           response.destroy()
           return
         }
@@ -110,7 +128,7 @@ function requestOnce(url, address, family, { timeoutMs, maxBytes, signal }) {
         bytesRead += chunk.length
       })
 
-      response.on('end', () => {
+      stream.on('end', () => {
         const body = Buffer.concat(chunks)
         finish(resolve, {
           status: response.statusCode || 0,
@@ -126,8 +144,27 @@ function requestOnce(url, address, family, { timeoutMs, maxBytes, signal }) {
         })
       })
 
-      response.on('error', (error) => finish(reject, mapNetworkError(error)))
-      response.on('close', () => {
+      stream.on('error', (error) => {
+        if (truncated) {
+          const body = Buffer.concat(chunks)
+          finish(resolve, {
+            status: response.statusCode || 0,
+            headers,
+            body,
+            contentType,
+            text: body.toString('utf8'),
+            truncated: true,
+            skippedBinary: false,
+            bytesRead,
+            elapsedMs: Date.now() - startedAt,
+            tls: readTlsInfo(response),
+          })
+          return
+        }
+        finish(reject, mapNetworkError(error))
+      })
+
+      stream.on('close', () => {
         if (settled) return
         const body = Buffer.concat(chunks)
         finish(resolve, {
@@ -175,7 +212,7 @@ function readTlsInfo(response) {
       validFrom: cert?.valid_from || null,
       validTo: cert?.valid_to || null,
       subject: cert?.subject?.CN || null,
-      issuer: cert?.issuer?.CN || null,
+      issuer: cert?.issuer?.CN || cert?.issuer?.O || null,
     }
   } catch {
     return null
@@ -193,7 +230,10 @@ function mapNetworkError(error) {
     return scanErrors.fetchFailed('The website refused the connection.')
   }
   if (code.startsWith('ERR_TLS') || code.includes('CERT')) {
-    return scanErrors.fetchFailed('The website presented an invalid TLS certificate, so NOVA did not load it.')
+    const mapped = scanErrors.fetchFailed(`The website presented an invalid TLS certificate (${code}), so NOVA did not trust it.`)
+    mapped.tlsInvalid = true
+    mapped.tlsCode = code
+    return mapped
   }
   return scanErrors.fetchFailed(`The website could not be retrieved (${code || error?.message || 'network error'}).`)
 }

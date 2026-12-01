@@ -153,3 +153,56 @@ test('empty submissions and non-image uploads are rejected', async () => {
     (error) => error.code === 'UNSUPPORTED_FILE',
   )
 })
+
+test('callback refund scams, sextortion, task scams and subtle billing phishes are caught', async () => {
+  const callback = await scanMessage(
+    {
+      text: "PayPal: You sent $499.00 to Coinbase. If you didn't make this transaction, call +1-888-555-0192 to cancel.",
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.equal(callback.severity, 'threat', `expected threat, got ${callback.severity}`)
+
+  const sextortion = await scanMessage(
+    {
+      text: 'I hacked your phone and recorded your webcam. Transfer 0.05 BTC to bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh0 within 24 hours or I leak the video to all your contacts.',
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.equal(sextortion.severity, 'threat', `expected threat, got ${sextortion.severity}`)
+
+  const taskScam = await scanMessage(
+    {
+      text: 'Part-time remote job! Earn $300-$500 daily liking videos. Message me on WhatsApp +1-555-234-5678.',
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.equal(taskScam.severity, 'threat', `expected threat, got ${taskScam.severity}`)
+
+  const deliveryIncomplete = await scanMessage(
+    {
+      text: 'Your parcel could not be delivered due to an incomplete address. Update your address here: https://track-parcel-info.xyz/dhl',
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.ok(['suspicious', 'threat'].includes(deliveryIncomplete.severity), deliveryIncomplete.severity)
+
+  const billingPhish = await scanMessage(
+    {
+      text: 'Your Netflix membership has a billing issue. Update payment at https://billing-support-desk.com/renew',
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.ok(['suspicious', 'threat'].includes(billingPhish.severity), billingPhish.severity)
+
+  const normalWhatsapp = await scanMessage(
+    { text: 'Hey, message me on WhatsApp when you land at the airport.', image: null },
+    { publicIntel: false, inspectLinks: false },
+  )
+  assert.equal(normalWhatsapp.severity, 'safe')
+})

@@ -2,7 +2,14 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizeUrl } from '../src/lib/url.js'
 import { isPublicAddress } from '../src/lib/ip.js'
-import { getRegistrableDomain, inspectBrandUsage, isShortenerHost, describeUrlRisk } from '../src/lib/domain.js'
+import {
+  getRegistrableDomain,
+  inspectBrandUsage,
+  isShortenerHost,
+  describeUrlRisk,
+  describeUrlPathRisk,
+  isTrustedDomain,
+} from '../src/lib/domain.js'
 import { resolveVerifiedSeverity, severityFromScore } from '../src/lib/report.js'
 import { __testing as intelTesting } from '../src/lib/threatIntel.js'
 
@@ -135,7 +142,33 @@ test('local indicator scores map to severities', () => {
 test('threat intelligence statistics are interpreted correctly', () => {
   assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 0, harmless: 60, undetected: 10 }).status, 'clean')
   assert.equal(intelTesting.statsToStatus({ malicious: 4, suspicious: 2, harmless: 50, undetected: 14 }).status, 'malicious')
+  assert.equal(intelTesting.statsToStatus({ malicious: 1, suspicious: 0, harmless: 60, undetected: 9 }).status, 'suspicious')
   assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 2, harmless: 50, undetected: 18 }).status, 'suspicious')
   assert.equal(intelTesting.statsToStatus({ malicious: 0, suspicious: 0, harmless: 0, undetected: 0 }).status, 'unknown')
   assert.equal(intelTesting.vtUrlId('https://example.com/'), Buffer.from('https://example.com/').toString('base64url'))
+  assert.equal(intelTesting.hasNullRouteAnswer({ Answer: [{ data: '0.0.0.0' }] }), true)
+  assert.equal(intelTesting.hasRoutableAnswer({ Answer: [{ data: '93.184.216.34' }] }), true)
+})
+
+test('regional brand domains are owned and concatenated phishing domains are flagged', () => {
+  for (const host of ['www.amazon.fr', 'www.paypal.co.uk', 'www.youtube.com', 'github.com']) {
+    const hits = inspectBrandUsage(host, '/')
+    assert.ok(hits.length > 0 && hits.every((h) => h.owned), `${host} should be recognised as owned`)
+  }
+
+  for (const phishHost of ['loginpaypal.com', 'paypalverify.com', 'uspsredelivery.com']) {
+    const hits = inspectBrandUsage(phishHost, '/auth')
+    assert.ok(hits.some((h) => !h.owned && h.inHostname), `${phishHost} must be flagged as brand impersonation`)
+  }
+
+  assert.equal(isTrustedDomain('cloudflare.com'), true)
+  assert.equal(isTrustedDomain('evil.pages.dev'), false)
+})
+
+test('URL path risk detects direct executables and open redirects', () => {
+  const exeRisks = describeUrlPathRisk(new URL('https://random-drop.xyz/update/payload.exe'))
+  assert.ok(exeRisks.some((r) => r.id === 'executable-url' && r.weight >= 5))
+
+  const redirectRisks = describeUrlPathRisk(new URL('https://example.com/out?redirect=https://evil.xyz/login'))
+  assert.ok(redirectRisks.some((r) => r.id === 'open-redirect-param'))
 })

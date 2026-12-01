@@ -6,19 +6,19 @@ const DOTS = [
     key: 'safe',
     color: '#1f9d63',
     label: 'Clear',
-    caption: 'No indicators found',
+    caption: 'No threats detected',
   },
   {
     key: 'suspicious',
     color: '#d99a00',
     label: 'Caution',
-    caption: 'Mixed or unverified signals',
+    caption: 'Suspicious or unverified signals',
   },
   {
     key: 'threat',
     color: '#d92d20',
     label: 'Danger',
-    caption: 'Dangerous indicators',
+    caption: 'High-confidence threat detected',
   },
 ] as const
 
@@ -68,7 +68,13 @@ export function ThreatDots({
           : null
 
   const activeMeta = DOTS.find((dot) => dot.key === active)
-  const captionText = loading ? 'Scanning' : activeMeta ? activeMeta.caption : 'Not scanned'
+  const captionText = loading
+    ? 'Scanning'
+    : severity === 'unknown'
+      ? 'Unverified — could not fully inspect'
+      : activeMeta
+        ? activeMeta.caption
+        : 'Not scanned'
   const core = SIZES[size]
   const ariaLabel = `${title ? `${title}: ` : ''}${captionText}`
 

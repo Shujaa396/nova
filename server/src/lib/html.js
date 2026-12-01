@@ -23,6 +23,9 @@ function textContent(node) {
   return (node.childNodes || []).map(textContent).join('')
 }
 
+const PAYMENT_INPUT_RE = /\b(?:card[-_ ]?(?:number|num|no)|cc[-_ ]?(?:number|num|exp|csc|cvv|cvc)|cvv|cvc|iban|routing[-_ ]?number|sort[-_ ]?code|ssn|social[-_ ]?security)\b/i
+const WALLET_INPUT_RE = /\b(?:seed[-_ ]?phrase|recovery[-_ ]?phrase|secret[-_ ]?phrase|mnemonic|private[-_ ]?key|12[-_ ]?words|24[-_ ]?words)\b/i
+
 /**
  * Static inspection of the served HTML. The page is parsed, never rendered,
  * so no scripts, iframes or event handlers are ever executed.
@@ -41,8 +44,11 @@ export function analyzeHtml(html, baseUrl) {
 
   const result = {
     title: '',
+    ogTitle: '',
+    ogSiteName: '',
     metaDescription: '',
     generator: '',
+    headings: [],
     baseHref: baseTag ? attribute(baseTag, 'href') : null,
     forms: [],
     iframes: [],
@@ -51,7 +57,8 @@ export function analyzeHtml(html, baseUrl) {
     events: [],
     objects: [],
     links: { total: 0, external: 0, hosts: {}, javascript: 0, empty: 0 },
-    inputs: { total: 0, password: 0, hidden: 0, email: 0, file: 0, otp: 0 },
+    assetHosts: [],
+    inputs: { total: 0, password: 0, hidden: 0, email: 0, file: 0, otp: 0, payment: 0, wallet: 0 },
     comments: 0,
     inlineScriptBytes: 0,
     externalScripts: 0,
@@ -62,7 +69,19 @@ export function analyzeHtml(html, baseUrl) {
   }
 
   const externalHosts = new Map()
+  const assetHosts = new Set()
   let visited = 0
+
+  function recordAssetHost(rawUrl) {
+    const resolved = resolve(rawUrl, effectiveBase)
+    if (!resolved) return
+    try {
+      const host = new URL(resolved).hostname.toLowerCase()
+      if (host && host !== baseHost) assetHosts.add(host)
+    } catch {
+      /* ignore invalid asset URL */
+    }
+  }
 
   function walk(node) {
     if (!node || visited >= MAX_NODES) return
@@ -78,12 +97,23 @@ export function analyzeHtml(html, baseUrl) {
       result.title = textContent(node).trim().slice(0, 300)
     }
 
+    if ((tag === 'h1' || tag === 'h2') && result.headings.length < 8) {
+      const heading = textContent(node).replace(/\s+/g, ' ').trim().slice(0, 200)
+      if (heading) result.headings.push(heading)
+    }
+
     if (tag === 'meta') {
       const name = (attribute(node, 'name') || '').toLowerCase()
       const property = (attribute(node, 'property') || '').toLowerCase()
       const content = attribute(node, 'content') || ''
       if (name === 'description' || property === 'og:description') {
         result.metaDescription = content.trim().slice(0, 500)
+      }
+      if (property === 'og:title' && !result.ogTitle) {
+        result.ogTitle = content.trim().slice(0, 300)
+      }
+      if (property === 'og:site_name' && !result.ogSiteName) {
+        result.ogSiteName = content.trim().slice(0, 200)
       }
       if (name === 'generator') result.generator = content.trim().slice(0, 200)
       if ((attribute(node, 'http-equiv') || '').toLowerCase() === 'refresh') {
@@ -98,6 +128,19 @@ export function analyzeHtml(html, baseUrl) {
     }
 
     if (tag === 'style') result.styleTags += 1
+
+    if (tag === 'img') {
+      const src = attribute(node, 'src')
+      if (src) recordAssetHost(src)
+    }
+
+    if (tag === 'link') {
+      const rel = (attribute(node, 'rel') || '').toLowerCase()
+      const href = attribute(node, 'href')
+      if (href && (rel.includes('icon') || rel.includes('stylesheet'))) {
+        recordAssetHost(href)
+      }
+    }
 
     if (tag === 'script') {
       const src = attribute(node, 'src')
@@ -158,9 +201,9 @@ export function analyzeHtml(html, baseUrl) {
       })
     }
 
-    if (tag === 'input') {
-      const type = (attribute(node, 'type') || 'text').toLowerCase()
-      const name = `${attribute(node, 'name') || ''} ${attribute(node, 'id') || ''}`.toLowerCase()
+    if (tag === 'input' || tag === 'textarea') {
+      const type = tag === 'textarea' ? 'textarea' : (attribute(node, 'type') || 'text').toLowerCase()
+      const meta = `${attribute(node, 'name') || ''} ${attribute(node, 'id') || ''} ${attribute(node, 'placeholder') || ''} ${attribute(node, 'aria-label') || ''} ${attribute(node, 'autocomplete') || ''}`.toLowerCase()
       result.inputs.total += 1
       if (type === 'password') {
         result.inputs.password += 1
@@ -169,8 +212,14 @@ export function analyzeHtml(html, baseUrl) {
       if (type === 'hidden') result.inputs.hidden += 1
       if (type === 'email') result.inputs.email += 1
       if (type === 'file') result.inputs.file += 1
-      if (/otp|code|token|mfa|2fa/.test(name) || attribute(node, 'autocomplete') === 'one-time-code') {
+      if (/otp|code|token|mfa|2fa|one-time/.test(meta) || attribute(node, 'autocomplete') === 'one-time-code') {
         result.inputs.otp += 1
+      }
+      if (PAYMENT_INPUT_RE.test(meta)) {
+        result.inputs.payment += 1
+      }
+      if (WALLET_INPUT_RE.test(meta)) {
+        result.inputs.wallet += 1
       }
     }
 
@@ -211,6 +260,7 @@ export function analyzeHtml(html, baseUrl) {
   result.links.hosts = Object.fromEntries(
     [...externalHosts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 10),
   )
+  result.assetHosts = [...assetHosts].slice(0, 30)
   const visibleText = visibleTextOf(document).slice(0, 5000)
   result.visibleText = visibleText
   result.hasLoginWords = /\b(sign in|log in|login|password|verify your account|confirm your identity)\b/i.test(
@@ -253,17 +303,19 @@ export function annotateForms(documentHtml, baseUrl) {
   function walk(node) {
     if (!node) return
     if (node.tagName === 'form') {
-      const action = attribute(node, 'action')
-      const resolvedAction = action ? resolve(action, baseUrl) : baseUrl
-      const inputs = { password: 0, hidden: 0, email: 0, text: 0, tel: 0, file: 0, otp: 0 }
+      const rawAction = attribute(node, 'action')
+      const resolvedAction = rawAction ? resolve(rawAction, baseUrl) : baseUrl
+      const inputs = { password: 0, hidden: 0, email: 0, text: 0, tel: 0, file: 0, otp: 0, payment: 0, wallet: 0 }
       let submitLabel = ''
       function inputsOf(child) {
         if (!child) return
-        if (child.tagName === 'input') {
-          const type = (attribute(child, 'type') || 'text').toLowerCase()
+        if (child.tagName === 'input' || child.tagName === 'textarea') {
+          const type = child.tagName === 'textarea' ? 'text' : (attribute(child, 'type') || 'text').toLowerCase()
           if (type in inputs) inputs[type] += 1
-          const idName = `${attribute(child, 'name') || ''} ${attribute(child, 'id') || ''} ${attribute(child, 'autocomplete') || ''}`
+          const idName = `${attribute(child, 'name') || ''} ${attribute(child, 'id') || ''} ${attribute(child, 'placeholder') || ''} ${attribute(child, 'autocomplete') || ''}`
           if (/otp|one-time|code|token|mfa|2fa/i.test(idName)) inputs.otp += 1
+          if (PAYMENT_INPUT_RE.test(idName)) inputs.payment += 1
+          if (WALLET_INPUT_RE.test(idName)) inputs.wallet += 1
         }
         if (child.tagName === 'button' || (child.tagName === 'input' && (attribute(child, 'type') || '').toLowerCase() === 'submit')) {
           submitLabel = (textContent(child) || attribute(child, 'value') || '').trim().slice(0, 80)
@@ -277,8 +329,14 @@ export function annotateForms(documentHtml, baseUrl) {
       } catch {
         host = null
       }
+      const actionTrimmed = (rawAction || '').trim().toLowerCase()
+      const actionIsPlaceholder =
+        !actionTrimmed || actionTrimmed === '#' || actionTrimmed.startsWith('javascript:')
       forms.push({
         action: resolvedAction,
+        rawAction,
+        actionIsPlaceholder,
+        hasOnSubmit: Boolean(attribute(node, 'onsubmit')),
         method: (attribute(node, 'method') || 'get').toLowerCase(),
         host,
         external: Boolean(host) && host !== baseHost,

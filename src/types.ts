@@ -14,6 +14,18 @@ export interface ScanCheck {
   detail?: string
 }
 
+export interface ScanLayer {
+  name: string
+  status: ScanSeverity
+  detail?: string
+}
+
+export interface ScanDomainInfo {
+  creationDate?: string | null
+  registrar?: string | null
+  ageDays?: number | null
+}
+
 export interface ScanIntelSource {
   name: string
   status: string
@@ -45,6 +57,10 @@ export interface ScanEngine {
   hashes?: Record<string, string | number | null>
   extractedText?: string
   methodology?: string
+  riskScore?: number
+  categories?: string[]
+  domainInfo?: ScanDomainInfo | null
+  layers?: ScanLayer[]
   executedContent?: boolean
 }
 
