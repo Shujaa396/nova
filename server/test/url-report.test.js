@@ -156,10 +156,13 @@ test('regional brand domains are owned and concatenated phishing domains are fla
     assert.ok(hits.length > 0 && hits.every((h) => h.owned), `${host} should be recognised as owned`)
   }
 
-  for (const phishHost of ['loginpaypal.com', 'paypalverify.com', 'uspsredelivery.com']) {
+  for (const phishHost of ['loginpaypal.com', 'paypalverify.com', 'uspsredelivery.com', 'secure-login-microsoft365.pages.dev']) {
     const hits = inspectBrandUsage(phishHost, '/auth')
     assert.ok(hits.some((h) => !h.owned && h.inHostname), `${phishHost} must be flagged as brand impersonation`)
   }
+
+  const hyphenatedTyposquat = inspectBrandUsage('paypa1-verify-account.xyz', '/login')
+  assert.ok(hyphenatedTyposquat.some((h) => !h.owned && h.typosquat && h.brand === 'paypal'))
 
   assert.equal(isTrustedDomain('cloudflare.com'), true)
   assert.equal(isTrustedDomain('evil.pages.dev'), false)

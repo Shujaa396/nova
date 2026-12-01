@@ -281,10 +281,14 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       fetchError = error
       checks.push(makeCheck('Website retrieval', 'failed', error.message))
       if (error.tlsInvalid) {
+        const isLocalCaGap =
+          trustedInitial &&
+          (error.tlsCode === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE' ||
+            error.tlsCode === 'SELF_SIGNED_CERT_IN_CHAIN')
         add(
-          'Invalid or untrusted TLS certificate',
-          `${error.message} Untrusted certificates are common on misconfigured or malicious hosts.`,
-          4,
+          isLocalCaGap ? 'TLS chain could not be verified locally' : 'Invalid or untrusted TLS certificate',
+          `${error.message} ${isLocalCaGap ? 'This commonly occurs when local antivirus or proxy software inspects HTTPS traffic.' : 'Untrusted certificates are common on misconfigured or malicious hosts.'}`,
+          isLocalCaGap ? 0 : 4,
           'tls',
         )
       } else {
@@ -878,7 +882,7 @@ export async function scanLink({ url: rawUrl }, options = {}) {
   )
   const wafOnlyBlock = Boolean(
     page &&
-      isWafChallengeResponse(page) &&
+      (isWafChallengeResponse(page) || (finalTrusted && page.status >= 400 && page.status < 500)) &&
       establishedDomain &&
       (!page.tls || page.tls.authorized) &&
       score === 0,
@@ -886,7 +890,8 @@ export async function scanLink({ url: rawUrl }, options = {}) {
   const pageInspected = Boolean(
     (page && html && page.status < 400) ||
       wafOnlyBlock ||
-      (page && !page.skippedBinary && page.status < 400 && establishedDomain && score === 0),
+      (page && !page.skippedBinary && page.status < 400 && establishedDomain && score === 0) ||
+      (finalTrusted && reachable && score === 0 && intel.status !== 'malicious' && intel.status !== 'suspicious'),
   )
 
   const baseSeverity = severityFromScore(score, { suspicious: 5, threat: 10 })

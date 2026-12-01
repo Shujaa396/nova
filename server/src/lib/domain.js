@@ -313,16 +313,16 @@ const PHISHING_AFFIX_RE =
 
 function hasConcatenatedBrandAffix(hostTokens, brand) {
   if (brand.length < 4) return false
-  // Ambiguous short words only count when paired with strong phishing affixes
   for (const token of hostTokens) {
-    const folded = foldConfusables(token)
-    if (folded.length <= brand.length || !folded.includes(brand)) continue
-    const idx = folded.indexOf(brand)
-    const before = folded.slice(0, idx)
-    const after = folded.slice(idx + brand.length)
-    if (before && !PHISHING_AFFIX_RE.test(before)) continue
-    if (after && !PHISHING_AFFIX_RE.test(after)) continue
-    if (before || after) return true
+    for (const candidate of new Set([token.toLowerCase(), foldConfusables(token)])) {
+      if (candidate.length <= brand.length || !candidate.includes(brand)) continue
+      const idx = candidate.indexOf(brand)
+      const before = candidate.slice(0, idx)
+      const after = candidate.slice(idx + brand.length)
+      if (before && !PHISHING_AFFIX_RE.test(before)) continue
+      if (after && !PHISHING_AFFIX_RE.test(after)) continue
+      if (before || after) return true
+    }
   }
   return false
 }
@@ -331,7 +331,7 @@ function tokensOf(value) {
   return value.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
 }
 
-const CREDENTIAL_PATH = /(login|log-in|signin|sign-in|verify|verification|account|password|passcode|secure|auth|update|billing|confirm|wallet|recover|restore|redelivery|claim)/i
+const CREDENTIAL_PATH = /(login|log-in|signin|sign-in|verify|verification|account|password|passcode|secure|auth|update|billing|confirm|wallet|recover|recovery|restore|redelivery|claim|seed|mnemonic|airdrop|unlock|reset)/i
 
 export function levenshtein(a, b) {
   if (a === b) return 0
@@ -375,10 +375,15 @@ export function inspectBrandUsage(hostname, pathname, search = '', text = '') {
     const inHostname = directHostToken || concatenatedHost
     const inPath = pathHasCredential && brandTokens.some((token) => pathTokens.includes(token))
 
-    // Typosquats are detected even when the brand is never spelled correctly.
+    // Typosquats are detected even when the brand is never spelled correctly,
+    // both on the primary domain label and on hyphen-separated host tokens.
+    const registrableTokens = tokensOf(hostLabel).filter((token) => token.length >= 4)
     const typosquat = !owned && entry.domains.some((domain) => {
       const brandLabel = domain.split('.')[0]
-      return isTyposquatLabel(hostLabel, brandLabel)
+      return (
+        isTyposquatLabel(hostLabel, brandLabel) ||
+        registrableTokens.some((token) => isTyposquatLabel(token, brandLabel))
+      )
     })
 
     if (!mentioned && !typosquat && !inHostname && !inPath) continue
