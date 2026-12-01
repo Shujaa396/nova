@@ -107,6 +107,36 @@ test('a clean reputation result only applies when a provider answers', async () 
   assert.equal(report.engine.intel.status, 'clean')
 })
 
+test('an ordinary installer archive is not called suspicious from its executable alone', async () => {
+  const zip = createZip([
+    { name: 'README.txt', data: 'Thanks for installing.' },
+    { name: 'setup.exe', data: Buffer.from('MZ fake') },
+  ])
+  const report = await scan(zip, 'installer.zip')
+
+  assert.ok(report.findings.some((finding) => finding.title === 'Executable files inside the archive'))
+  assert.notEqual(report.severity, 'suspicious')
+  assert.notEqual(report.severity, 'threat')
+})
+
+test('a document that only mentions wallet recovery words is not called suspicious', async () => {
+  const report = await scan(
+    Buffer.from('Security guide: store your seed phrase offline and never share a private key.', 'utf8'),
+    'wallet-safety.txt',
+  )
+
+  assert.notEqual(report.severity, 'suspicious')
+  assert.notEqual(report.severity, 'threat')
+})
+
+test('a harmless extension mismatch is reported but stays below suspicious', async () => {
+  const report = await scan(Buffer.from('holiday photo notes', 'utf8'), 'photo.jpg')
+
+  assert.ok(report.findings.some((finding) => finding.title === 'File type does not match its extension'))
+  assert.notEqual(report.severity, 'suspicious')
+  assert.notEqual(report.severity, 'threat')
+})
+
 test('unsupported extensions and empty files are rejected', async () => {
   await assert.rejects(() => scan(Buffer.from('x'), 'payload.php'), (error) => error.code === 'UNSUPPORTED_FILE')
   await assert.rejects(() => scan(Buffer.alloc(0), 'empty.txt'), (error) => error.code === 'EMPTY_FILE')

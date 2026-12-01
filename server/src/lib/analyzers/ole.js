@@ -57,10 +57,12 @@ export function analyzeOle(buffer) {
 }
 
 const PDF_KEYWORDS = [
-  { key: '/JavaScript', weight: 4, title: 'Embedded JavaScript' },
-  { key: '/JS', weight: 3, title: 'JavaScript action' },
-  { key: '/OpenAction', weight: 3, title: 'Automatic open action' },
-  { key: '/AA', weight: 2, title: 'Additional automatic action' },
+  // JavaScript is common in legitimate interactive forms, so its presence is
+  // weak on its own. The combination with an automatic action is what raises it.
+  { key: '/JavaScript', weight: 2, title: 'Embedded JavaScript' },
+  { key: '/JS', weight: 1, title: 'JavaScript action' },
+  { key: '/OpenAction', weight: 2, title: 'Automatic open action' },
+  { key: '/AA', weight: 1, title: 'Additional automatic action' },
   { key: '/Launch', weight: 4, title: 'Launch action' },
   { key: '/EmbeddedFile', weight: 4, title: 'Embedded file attachment' },
   { key: '/RichMedia', weight: 3, title: 'Rich media object' },

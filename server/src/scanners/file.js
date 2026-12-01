@@ -63,7 +63,9 @@ export async function scanFile({ buffer, fileName, mimeType }, options = {}) {
   )
 
   if (detected.declaredMismatch) {
-    const weight = detected.kind === 'pe' || detected.kind === 'elf' ? 6 : 4
+    // A PNG named .jpg is common and harmless; an executable disguised as an
+    // image is not. Only the executable case is strong evidence.
+    const weight = detected.kind === 'pe' || detected.kind === 'elf' ? 6 : 2
     add(
       'File type does not match its extension',
       `The upload is named "${fileName}" (${extension}) but its content is ${detected.label}. Disguised file types are used to bypass user checks and mail filters.`,
@@ -335,21 +337,21 @@ function analyzeZipFile(buffer, detected, add) {
     add(
       'VBA macros present',
       `Macro project content was found (${zip.macroEntries.slice(0, 4).join(', ') || 'macroEnabled content type'}). Office macros can run code when enabled.`,
-      6,
+      4,
     )
   }
   if (zip.executableEntries.length > 0) {
     add(
       'Executable files inside the archive',
-      `The archive contains ${zip.executableEntries.slice(0, 6).join(', ')}. Archives are a common way to deliver executables past filters.`,
-      5,
+      `The archive contains ${zip.executableEntries.slice(0, 6).join(', ')}. Archives are a common way to deliver executables past filters, but installers are also ordinary archives.`,
+      3,
     )
   }
   if (zip.scriptEntries.length > 0) {
     add(
       'Script files inside the archive',
       `The archive contains scripts: ${zip.scriptEntries.slice(0, 6).join(', ')}.`,
-      3,
+      2,
     )
   }
   if (zip.encryptedEntries > 0) {
@@ -362,7 +364,7 @@ function analyzeZipFile(buffer, detected, add) {
     add('Extreme compression ratio', 'One or more entries expand to an unusually large size, a possible decompression bomb.', 3)
   }
   if (detected.label.includes('macros')) {
-    add('Macro-enabled document format', `The package identifies itself as ${detected.label}.`, 4)
+    add('Macro-enabled document format', `The package identifies itself as ${detected.label}.`, 3)
   }
 }
 
@@ -473,7 +475,7 @@ function analyzeTextFile(buffer, add) {
     add(
       'Credential or payment wording in text',
       'The text mentions passwords, one-time codes, seed phrases or payment methods; context matters, so review the document before acting.',
-      2,
+      urls.length > 0 ? 1 : 0,
     )
   }
 }

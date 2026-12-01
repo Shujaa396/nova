@@ -203,10 +203,10 @@ export function describeUrlRisk(url) {
     indicators.push({ id: 'shortener', weight: 2, title: 'URL shortener hides the destination' })
   }
   if (SUSPICIOUS_TLDS.has(suffix)) {
-    indicators.push({ id: 'suspicious-tld', weight: 2, title: `Frequently abused top-level domain ".${suffix}"` })
+    indicators.push({ id: 'suspicious-tld', weight: 1, title: `Frequently abused top-level domain ".${suffix}"` })
   }
   if (subdomains >= 4) {
-    indicators.push({ id: 'deep-subdomains', weight: 2, title: `${subdomains} sub-domain levels before "${registrable}"` })
+    indicators.push({ id: 'deep-subdomains', weight: 1, title: `${subdomains} sub-domain levels before "${registrable}"` })
   }
   if (host.length > 40) {
     indicators.push({ id: 'long-host', weight: 1, title: 'Unusually long hostname' })
@@ -215,7 +215,7 @@ export function describeUrlRisk(url) {
     indicators.push({ id: 'no-https', weight: 2, title: 'Link is served over plain HTTP' })
   }
   if (isFreeHostingHost(host)) {
-    indicators.push({ id: 'free-hosting', weight: 2, title: 'Hosted on a free website/cloud provider' })
+    indicators.push({ id: 'free-hosting', weight: 1, title: 'Hosted on a free website/cloud provider' })
   }
   const hyphenCount = (registrable.match(/-/g) || []).length
   if (hyphenCount >= 2) {

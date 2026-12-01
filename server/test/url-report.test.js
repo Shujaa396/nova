@@ -79,6 +79,22 @@ test('URL risk describes shorteners and raw addresses', () => {
   assert.ok(risky.indicators.some((indicator) => indicator.id === 'no-https'))
 })
 
+test('weak URL traits alone cannot cross the suspicious threshold', () => {
+  for (const value of ['https://example.xyz/', 'http://example.com/', 'https://mysite.github.io/']) {
+    const risk = describeUrlRisk(new URL(value))
+    const score = risk.indicators.reduce((total, indicator) => total + indicator.weight, 0)
+    assert.equal(
+      severityFromScore(score, { suspicious: 5, threat: 10 }),
+      'unknown',
+      `${value} scored ${score} (${risk.indicators.map((indicator) => indicator.id).join(', ')})`,
+    )
+  }
+
+  const raw = describeUrlRisk(new URL('http://45.33.32.156/verify'))
+  const rawScore = raw.indicators.reduce((total, indicator) => total + indicator.weight, 0)
+  assert.equal(severityFromScore(rawScore, { suspicious: 5, threat: 10 }), 'suspicious')
+})
+
 test('verdict resolution keeps indicators and only clears completed scans', () => {
   assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'unavailable' }, cleanWhenNoIndicators: true }), 'unknown')
   assert.equal(resolveVerifiedSeverity({ baseSeverity: 'unknown', intel: { status: 'unknown' }, cleanWhenNoIndicators: true }), 'unknown')

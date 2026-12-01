@@ -164,16 +164,15 @@ rule Nova_Remote_Access_Tool_String : rat
 rule Nova_Crypto_Seed_Phrase_Prompt : phishing
 {
     meta:
-        description = "Text asking for wallet recovery secrets"
-        severity = "low"
+        description = "Text asking the reader to hand over wallet recovery secrets"
+        severity = "medium"
         author = "NOVA"
         category = "phishing"
     strings:
-        $s1 = "seed phrase" ascii wide nocase
-        $s2 = "recovery phrase" ascii wide nocase
-        $s3 = "private key" ascii wide nocase
-        $s4 = "mnemonic" ascii wide nocase
-        $s5 = "connect wallet" ascii wide nocase
+        // Require a request verb near the secret. Merely explaining what a seed
+        // phrase is must not match.
+        $request = /(send me|send us|provide|enter|type|submit|paste)[^\n]{0,60}(seed phrase|recovery phrase|private key)/i
+        $restore = /(seed phrase|recovery phrase|private key)[^\n]{0,40}(required|needed|to restore|to unlock|to validate)/i
     condition:
-        1 of them
+        any of them
 }

@@ -146,12 +146,10 @@ Files are held in memory, never written to disk and never executed. There is no 
 
 1. Validates the text length (20 000 characters) and screenshot type/size (PNG, JPEG, GIF, WebP, BMP up to 10 MB, checked by magic bytes).
 2. Extracts text from the screenshot with a local Tesseract worker (English model, downloaded on first use and reused for the process lifetime) and reports OCR confidence.
-3. Analyses the combined text for urgency, account-suspension claims, credential/OTP requests, payment and gift-card demands, remote-access tools, attachments/macros, secrecy requests, claimed authority, legal threats, wallet seed-phrase requests, investment fraud, defanged links and bulk-SMS wording.
+3. Analyses the combined text for urgency, account-suspension claims, credential/OTP requests, payment and gift-card demands, held-parcel and toll fees, new-number impersonation, tech-support scams, remote-access tools, attachments/macros, secrecy requests, claimed authority, legal threats, wallet seed-phrase requests, prize and investment fraud, defanged links and bulk-SMS wording. Leetspeak and spaced-out letters are normalised before matching.
 4. Finds links (including `hxxp` and `[.]` defanged forms) and subjects them to URL/domain checks and optional reputation lookups. Links are not opened automatically.
 5. Correlates combinations (urgency + credential request, urgency + payment, brand claim + mismatched link) and quotes the matched text as evidence.
-6. Runs a second opinion using the public Apache-2.0 [Project Bastion phishing-email model](https://huggingface.co/Project-Bastion/phishing-email-classifier) in the browser. The quantized model files (about 86 MB) are downloaded on first use; no AI API key is needed and the message text is not sent to an AI provider.
-
-The AI result is supplemental and does not replace NOVA's scanner verdict. The model was trained for English email and reviews only the first 256 tokens, so it may be less reliable for short messages, other languages, or other formats. The normal NOVA scan still sends text to the configured scanner API, and screenshots are sent there for OCR.
+Detection is fully deterministic and runs in the scanner itself: nothing is downloaded in the browser, no model weights are fetched and no AI API key is needed. Weak, ambiguous wording is weighted below the suspicious threshold, so ordinary verification codes, invoices and bank notices are not turned into warnings on their own.
 
 ## Verdict policy
 
@@ -217,8 +215,8 @@ Known limitations:
 * Static analysis cannot prove a file is harmless; packed or novel malware can evade the bundled rules.
 * No dynamic detonation, PE emulation or sandbox.
 * ZIP/OOXML is inspected structurally; RAR and 7z are recognised but not unpacked.
-* OCR is English-only, depends on image quality, and its model is downloaded from the jsDelivr CDN the first time a screenshot is scanned (cached in memory for the process, not to disk). The screenshot is sent to the configured NOVA scanner service for OCR; extracted text is returned to the browser for the local AI review and is not sent to an AI provider.
-* The browser-local AI message review uses a public English email classifier. It downloads about 86 MB on first use, needs no API key, and is not an authoritative verdict.
+* OCR is English-only, depends on image quality, and its model is downloaded from the jsDelivr CDN the first time a screenshot is scanned (cached in memory for the process, not to disk). The screenshot is sent to the configured NOVA scanner service for OCR; extracted text is returned to the browser.
+* Message detection uses deterministic wording, link and domain rules only. It downloads nothing, uses no AI provider and keeps the text inside the scan request.
 * Threat intelligence is only as current as the configured provider; without keys, a no-indicator result is "no known threat detected", not a reputation-verified clean verdict.
 * VirusTotal hash lookups are read-only (files are never uploaded for analysis).
 * DNS uses the host resolver; domain-age data is only available through VirusTotal.

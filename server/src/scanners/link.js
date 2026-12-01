@@ -182,14 +182,14 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       add(
         'Redirect chain',
         `The link resolved through ${chain.length - 1} redirect(s): ${chainText}`,
-        crossDomain.length > 0 ? 3 : 0,
+        crossDomain.length > 0 ? 2 : 0,
       )
       checks.push(makeCheck('Redirect analysis', 'ok', `${chain.length - 1} hop(s), ${crossDomain.length} on a different registrable domain.`))
       if (crossDomain.length >= 2) {
         add(
           'Multiple redirects across domains',
           `${crossDomain.length} hops left the original domain, which is commonly used to obscure the final landing page.`,
-          3,
+          2,
         )
       }
       const finalProtocol = new URL(page.finalUrl).protocol
@@ -310,15 +310,15 @@ export async function scanLink({ url: rawUrl }, options = {}) {
     }
     for (const frame of html.iframes) {
       if (frame.dataUri) {
-        add('Inline data: iframe', 'The page embeds a data: URI frame, which can smuggle markup or script without a network request.', 4)
+        add('Inline data: iframe', 'The page embeds a data: URI frame, which can smuggle markup or script without a network request.', 3)
       }
       if (frame.srcdoc) {
-        add('Inline srcdoc iframe', 'The iframe content is embedded directly in the page rather than loaded from a URL.', 2)
+        add('Inline srcdoc iframe', 'The iframe content is embedded directly in the page rather than loaded from a URL.', 1)
       }
     }
     const externalFrames = html.iframes.filter((frame) => frame.external)
     if (externalFrames.length > 3) {
-      add('Many third-party frames', `${externalFrames.length} cross-site iframes were found on a single page.`, 2)
+      add('Many third-party frames', `${externalFrames.length} cross-site iframes were found on a single page.`, 1)
     }
     if (html.metaRefresh && html.metaRefresh.target) {
       const targetHost = new URL(html.metaRefresh.target).hostname
@@ -326,15 +326,15 @@ export async function scanLink({ url: rawUrl }, options = {}) {
         add(
           'Automatic redirect to another domain',
           `A meta refresh sends visitors to ${html.metaRefresh.target} after ${html.metaRefresh.delay} second(s).`,
-          3,
+          2,
         )
       }
     }
     if (html.objects.length > 0) {
-      add('Embedded object/plugin content', `${html.objects.length} object/embed/applet element(s) can load external content.`, 2)
+      add('Embedded object/plugin content', `${html.objects.length} object/embed/applet element(s) can load external content.`, 1)
     }
     if (html.inputs.file > 0) {
-      add('File upload input on the page', 'Requests for documents or ID scans are common in advance-fee and identity-theft scams.', 2)
+      add('File upload input on the page', 'Requests for documents or ID scans are common in advance-fee and identity-theft scams.', 1)
     }
 
     const brandInTitle = target.brands.find((brand) => !brand.owned && brand.inHostname)
@@ -352,12 +352,12 @@ export async function scanLink({ url: rawUrl }, options = {}) {
         ...html.iframes.filter((frame) => frame.src && frame.src.startsWith('http:')).map((frame) => frame.src),
       ]
       if (insecureRefs.length > 0) {
-        add('Mixed content on an HTTPS page', `Encrypted page loads unencrypted resource(s): ${insecureRefs.slice(0, 4).join(', ')}.`, 2)
+        add('Mixed content on an HTTPS page', `Encrypted page loads unencrypted resource(s): ${insecureRefs.slice(0, 4).join(', ')}.`, 1)
       }
     }
 
     if (html.links.javascript > 0) {
-      add('javascript: links present', `${html.links.javascript} link(s) run inline script instead of navigating.`, 2)
+      add('javascript: links present', `${html.links.javascript} link(s) run inline script instead of navigating.`, 1)
     }
     if (html.events.length > 10) {
       add('Heavy inline event-handler usage', `${html.events.length} inline event handler attribute(s) were found.`, 1)
@@ -500,7 +500,7 @@ export async function scanLink({ url: rawUrl }, options = {}) {
 
   // ---- Verdict -----------------------------------------------------------
   const pageInspected = Boolean(page && html && page.status < 400)
-  const baseSeverity = severityFromScore(score, { suspicious: 4, threat: 10 })
+  const baseSeverity = severityFromScore(score, { suspicious: 5, threat: 10 })
   const severity = resolveVerifiedSeverity({ baseSeverity, intel, cleanWhenNoIndicators: pageInspected })
 
   const summaryParts = []

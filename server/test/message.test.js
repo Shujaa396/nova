@@ -52,6 +52,64 @@ test('a provider-cleared link can produce a safe message verdict', async () => {
   assert.equal(report.engine.intel.status, 'clean')
 })
 
+test('a real one-time code delivery is not treated as a credential request', async () => {
+  const report = await scanMessage({ text: 'Your verification code is 482913. Do not share it with anyone.', image: null })
+
+  assert.equal(report.severity, 'safe')
+  assert.ok(!report.findings.some((finding) => finding.title === 'Request for credentials or security codes'))
+})
+
+test('ordinary account notices and invoices stay below the suspicious threshold', async () => {
+  const passwordReset = await scanMessage({ text: 'Your password has been reset. If you did not request this, contact support.', image: null })
+  assert.notEqual(passwordReset.severity, 'suspicious')
+  assert.notEqual(passwordReset.severity, 'threat')
+
+  const invoice = await scanMessage({ text: 'Invoice attached for March. Payment due Friday.', image: null })
+  assert.equal(invoice.severity, 'safe')
+})
+
+test('a short family-emergency message with a money request is flagged', async () => {
+  const report = await scanMessage({ text: "Hi Mum, this is my new number. Send me $500 when you can.", image: null })
+
+  assert.ok(['suspicious', 'threat'].includes(report.severity), report.severity)
+  assert.ok(report.findings.some((finding) => finding.title === 'New-number story combined with a money request'))
+})
+
+test('a short delivery-fee smishing message is flagged with its link', async () => {
+  const report = await scanMessage({
+    text: 'USPS: your parcel is on hold. Pay the $1.99 fee: http://usps-redelivery.xyz/pay',
+    image: null,
+  })
+
+  assert.equal(report.severity, 'threat')
+  assert.ok(report.findings.some((finding) => finding.title === 'Held parcel, delivery or customs fee'))
+  assert.ok(report.findings.some((finding) => finding.title.includes('Impersonation: usps')))
+})
+
+test('leetspeak and spaced-letter obfuscation do not evade detection', async () => {
+  const report = await scanMessage({ text: 'V3rify your acc0unt at http://paypa1.com/login', image: null })
+
+  assert.ok(['suspicious', 'threat'].includes(report.severity), report.severity)
+  assert.ok(report.findings.some((finding) => finding.title.includes('paypal')))
+  assert.equal(__testing.normalizeForMatching('v e r i f y'), 'verify')
+})
+
+test('merely mentioning wallet safety or a remote-support product is not enough', async () => {
+  const wallet = await scanMessage({ text: 'Security tip: never share your seed phrase with anyone.', image: null })
+  assert.notEqual(wallet.severity, 'suspicious')
+  assert.notEqual(wallet.severity, 'threat')
+
+  const support = await scanMessage({ text: 'Our IT team uses TeamViewer for scheduled support sessions.', image: null })
+  assert.notEqual(support.severity, 'suspicious')
+  assert.notEqual(support.severity, 'threat')
+})
+
+test('a routine bank sign-in notice is not flagged', async () => {
+  const report = await scanMessage({ text: 'We noticed a sign-in from a new device. If this was you, no action is needed.', image: null })
+
+  assert.equal(report.severity, 'safe')
+})
+
 test('screenshots are read with OCR and the extracted text is analysed', async () => {
   const report = await scanMessage({ text: '', image: { buffer: screenshot, filename: 'shot.png' } })
 
