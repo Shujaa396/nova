@@ -11,6 +11,7 @@ interface UploadAreaProps {
   onFileSelect: (file: File) => void
   onRemove: () => void
   previewUrl?: string | null
+  disabled?: boolean
 }
 
 export function UploadArea({
@@ -24,11 +25,13 @@ export function UploadArea({
   onFileSelect,
   onRemove,
   previewUrl,
+  disabled = false,
 }: UploadAreaProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
   function openPicker() {
+    if (disabled) return
     inputRef.current?.click()
   }
 
@@ -46,12 +49,18 @@ export function UploadArea({
 
       <div
         className={`rounded-2xl border border-dashed p-6 text-center transition ${
-          dragging ? 'border-hot bg-hot-soft/40' : 'border-ink/20 bg-white/45 hover:border-hot/50'
+          disabled
+            ? 'cursor-not-allowed border-ink/10 bg-white/30 opacity-60'
+            : dragging
+              ? 'border-hot bg-hot-soft/40'
+              : 'border-ink/20 bg-white/45 hover:border-hot/50'
         }`}
         role="button"
-        tabIndex={0}
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
         onClick={openPicker}
         onKeyDown={(event) => {
+          if (disabled) return
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault()
             openPicker()
@@ -59,6 +68,7 @@ export function UploadArea({
         }}
         onDragOver={(event) => {
           event.preventDefault()
+          if (disabled) return
           setDragging(true)
         }}
         onDragLeave={(event) => {
@@ -68,6 +78,7 @@ export function UploadArea({
         onDrop={(event) => {
           event.preventDefault()
           setDragging(false)
+          if (disabled) return
           handlePickedFile(event.dataTransfer.files?.[0])
         }}
       >
@@ -88,6 +99,7 @@ export function UploadArea({
           </div>
           <button
             type="button"
+            disabled={disabled}
             onClick={(event) => {
               event.stopPropagation()
               openPicker()
@@ -104,6 +116,7 @@ export function UploadArea({
           type="file"
           accept={accept}
           className="sr-only"
+          disabled={disabled}
           onChange={(event) => handlePickedFile(event.target.files?.[0])}
         />
       </div>
@@ -115,6 +128,7 @@ export function UploadArea({
           </p>
           <button
             type="button"
+            disabled={disabled}
             onClick={onRemove}
             className="nova-mono text-[11px] uppercase tracking-[0.06em] text-body/70 transition hover:text-hot"
           >

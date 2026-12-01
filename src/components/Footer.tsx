@@ -5,7 +5,9 @@ export function Footer() {
         <p className="nova-mono text-[10.5px] uppercase tracking-[0.08em] text-muted">
           NOVA · static analysis · nothing executed
         </p>
-        <p className="text-[13px] text-body/70">Links, files and messages checked on this device.</p>
+        <p className="text-[13px] text-body/70">
+          Scan inputs go to NOVA&apos;s scanner; AI message review runs in your browser.
+        </p>
       </div>
     </footer>
   )

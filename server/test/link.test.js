@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scanLink } from '../src/scanners/link.js'
+import { scanLink, __testing } from '../src/scanners/link.js'
 import {
   CLEAN_HTML,
   PHISHING_HTML,
@@ -21,6 +21,19 @@ test.before(async () => {
 
 test.after(async () => {
   await fixture?.close()
+})
+
+test('generic JavaScript patterns do not add risk without another page indicator', () => {
+  assert.equal(__testing.shouldScoreJsIndicator({ weight: 2 }, false), false)
+  assert.equal(__testing.shouldScoreJsIndicator({ weight: 2 }, true), true)
+  assert.equal(__testing.shouldScoreJsIndicator({ weight: 3 }, false), true)
+})
+
+test('a certificate nearing renewal is informational but an expired one adds risk', () => {
+  const now = Date.now()
+  const hour = 60 * 60 * 1000
+  assert.equal(__testing.certificateExpiryRiskWeight(new Date(now + 24 * hour), now), 0)
+  assert.equal(__testing.certificateExpiryRiskWeight(new Date(now - 1), now), 3)
 })
 
 test('link scanner retrieves a phishing page and reports real evidence', async () => {

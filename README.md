@@ -149,6 +149,9 @@ Files are held in memory, never written to disk and never executed. There is no 
 3. Analyses the combined text for urgency, account-suspension claims, credential/OTP requests, payment and gift-card demands, remote-access tools, attachments/macros, secrecy requests, claimed authority, legal threats, wallet seed-phrase requests, investment fraud, defanged links and bulk-SMS wording.
 4. Finds links (including `hxxp` and `[.]` defanged forms) and subjects them to URL/domain checks and optional reputation lookups. Links are not opened automatically.
 5. Correlates combinations (urgency + credential request, urgency + payment, brand claim + mismatched link) and quotes the matched text as evidence.
+6. Runs a second opinion using the public Apache-2.0 [Project Bastion phishing-email model](https://huggingface.co/Project-Bastion/phishing-email-classifier) in the browser. The quantized model files (about 86 MB) are downloaded on first use; no AI API key is needed and the message text is not sent to an AI provider.
+
+The AI result is supplemental and does not replace NOVA's scanner verdict. The model was trained for English email and reviews only the first 256 tokens, so it may be less reliable for short messages, other languages, or other formats. The normal NOVA scan still sends text to the configured scanner API, and screenshots are sent there for OCR.
 
 ## Verdict policy
 
@@ -188,7 +191,7 @@ NOVA never sends uploaded files or screenshots to a third party; only hashes and
 npm test
 ```
 
-42 tests pass in about 5 seconds. They do not require network access beyond localhost and do not need API keys.
+45 tests pass in about 5 seconds. They do not require network access beyond localhost and do not need API keys.
 
 Coverage:
 
@@ -214,7 +217,8 @@ Known limitations:
 * Static analysis cannot prove a file is harmless; packed or novel malware can evade the bundled rules.
 * No dynamic detonation, PE emulation or sandbox.
 * ZIP/OOXML is inspected structurally; RAR and 7z are recognised but not unpacked.
-* OCR is English-only, depends on image quality, and the English model is downloaded from the jsDelivr CDN the first time a screenshot is scanned (cached in memory for the process, not to disk). Downstream, the image text never leaves the server.
+* OCR is English-only, depends on image quality, and its model is downloaded from the jsDelivr CDN the first time a screenshot is scanned (cached in memory for the process, not to disk). The screenshot is sent to the configured NOVA scanner service for OCR; extracted text is returned to the browser for the local AI review and is not sent to an AI provider.
+* The browser-local AI message review uses a public English email classifier. It downloads about 86 MB on first use, needs no API key, and is not an authoritative verdict.
 * Threat intelligence is only as current as the configured provider; without keys, a no-indicator result is "no known threat detected", not a reputation-verified clean verdict.
 * VirusTotal hash lookups are read-only (files are never uploaded for analysis).
 * DNS uses the host resolver; domain-age data is only available through VirusTotal.

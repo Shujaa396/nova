@@ -91,6 +91,22 @@ async function postJson(
   return payload as ScanResult
 }
 
+// Managed hosts can idle a free instance down; waking it as soon as the page
+// loads means the boot happens while the user is still typing.
+let lastWarmAt = 0
+let warming: Promise<void> | null = null
+
+export function warmEngine(): void {
+  if (warming || Date.now() - lastWarmAt < 4 * 60_000) return
+  lastWarmAt = Date.now()
+  warming = fetch(apiPath('/api/health'), { cache: 'no-store', keepalive: true })
+    .then(() => undefined)
+    .catch(() => undefined)
+    .finally(() => {
+      warming = null
+    })
+}
+
 export function scanLink(url: string): Promise<ScanResult> {
   return postJson(
     '/api/scan/link',

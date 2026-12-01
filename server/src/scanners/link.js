@@ -21,6 +21,18 @@ import {
 
 const JS_SCORE_CAP = 4
 
+function shouldScoreJsIndicator(indicator, pageRisk) {
+  return pageRisk || indicator.weight >= 3
+}
+
+function certificateExpiryRiskWeight(expiry, now = Date.now()) {
+  const expiresAt = expiry.getTime()
+  if (!Number.isFinite(expiresAt)) return null
+  if (expiresAt < now) return 3
+  if (expiresAt - now < 14 * 24 * 3600 * 1000) return 0
+  return null
+}
+
 export async function scanLink({ url: rawUrl }, options = {}) {
   const allowPrivate = options.allowPrivate ?? config.allowPrivateTargetsFromEnv()
   const target = normalizeUrl(rawUrl, { allowAnyPort: allowPrivate })
@@ -205,10 +217,14 @@ export async function scanLink({ url: rawUrl }, options = {}) {
           `${page.tls.subject || 'certificate'} issued by ${page.tls.issuer || 'unknown'}, valid to ${page.tls.validTo || 'unknown'}.`,
         ),
       )
-      if (expiry && expiry.getTime() < Date.now()) {
-        add('TLS certificate has expired', `The certificate expired on ${page.tls.validTo}.`, 3)
-      } else if (expiry && expiry.getTime() - Date.now() < 14 * 24 * 3600 * 1000) {
-        add('TLS certificate expires soon', `The certificate expires on ${page.tls.validTo}.`, 1)
+      const expiryWeight = expiry ? certificateExpiryRiskWeight(expiry) : null
+      if (expiryWeight !== null) {
+        const expired = expiryWeight > 0
+        add(
+          expired ? 'TLS certificate has expired' : 'TLS certificate expires soon',
+          `The certificate ${expired ? 'expired' : 'expires'} on ${page.tls.validTo}.`,
+          expiryWeight,
+        )
       }
     }
   }
@@ -413,12 +429,8 @@ export async function scanLink({ url: rawUrl }, options = {}) {
     const pageRisk = findings.some(
       (finding) => finding.severity === 'suspicious' || finding.severity === 'threat',
     )
-    const strongCount = [...collected.values()].filter((indicator) => indicator.weight >= 2).length
-    const obfuscationCluster = strongCount >= 3
-
     for (const indicator of collected.values()) {
-      const contributes =
-        pageRisk || indicator.weight >= 3 || (obfuscationCluster && indicator.weight >= 2)
+      const contributes = shouldScoreJsIndicator(indicator, pageRisk)
       const applied = contributes
         ? Math.min(indicator.weight, Math.max(0, JS_SCORE_CAP - jsScore))
         : 0
@@ -534,3 +546,5 @@ export async function scanLink({ url: rawUrl }, options = {}) {
       'URL normalisation, DNS record collection, SSRF-guarded page retrieval with manual redirect validation, static HTML/DOM inspection, static JavaScript pattern analysis, TLS metadata and optional threat-intelligence lookups. No page script is executed.',
   })
 }
+
+export const __testing = { shouldScoreJsIndicator, certificateExpiryRiskWeight }

@@ -57,6 +57,21 @@ test('brand impersonation detects look-alike domains', () => {
   assert.equal(official.find((hit) => hit.brand === 'paypal')?.owned, true)
 })
 
+test('common first-party brand hosts are not mistaken for impersonation', () => {
+  for (const hostname of [
+    'www.instagram.com',
+    'l.instagram.com',
+    'www.facebook.com',
+    'www.google.com',
+    'www.microsoft.com',
+    'www.paypal.com',
+  ]) {
+    const hits = inspectBrandUsage(hostname, '/')
+    assert.ok(hits.length > 0, `${hostname} should match its brand`)
+    assert.ok(hits.every((hit) => hit.owned), `${hostname} should not be flagged as impersonation`)
+  }
+})
+
 test('URL risk describes shorteners and raw addresses', () => {
   assert.equal(isShortenerHost('bit.ly'), true)
   const risky = describeUrlRisk(new URL('http://45.33.32.156/verify'))

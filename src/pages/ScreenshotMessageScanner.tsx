@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { LoadingState } from '../components/LoadingState'
+import { MessageAiReview } from '../components/MessageAiReview'
 import { ScanButton } from '../components/ScanButton'
 import { ScanResults } from '../components/ScanResults'
 import { ThreatDots } from '../components/ThreatDots'
 import { UploadArea } from '../components/UploadArea'
+import { reviewMessageLocally } from '../lib/messageAi'
 import { errorMessage, scanMessage } from '../lib/scanApi'
+import type { MessageAiReview as MessageAiReviewResult } from '../lib/messageAi'
 import type { ScanResult } from '../types'
 
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024
@@ -16,6 +19,9 @@ export function ScreenshotMessageScanner() {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [result, setResult] = useState<ScanResult | null>(null)
+  const [aiReview, setAiReview] = useState<MessageAiReviewResult | null>(null)
+  const [aiProgress, setAiProgress] = useState('')
+  const [aiError, setAiError] = useState('')
 
   useEffect(() => {
     if (!image) {
@@ -42,6 +48,9 @@ export function ScreenshotMessageScanner() {
 
     setError('')
     setResult(null)
+    setAiReview(null)
+    setAiProgress('')
+    setAiError('')
     setImage(file)
   }
 
@@ -58,10 +67,25 @@ export function ScreenshotMessageScanner() {
 
     setError('')
     setResult(null)
+    setAiReview(null)
+    setAiProgress('')
+    setAiError('')
     setLoading(true)
 
     try {
       const report = await scanMessage(message, image)
+      const reviewText = report.engine?.extractedText?.trim() || message.trim()
+      if (reviewText) {
+        setAiProgress('Loading the public AI model locally...')
+        try {
+          const review = await reviewMessageLocally(reviewText, setAiProgress)
+          setAiReview(review)
+        } catch (reviewError) {
+          setAiError(reviewError instanceof Error ? reviewError.message : String(reviewError))
+        }
+      } else {
+        setAiError('No readable message text was available for AI review.')
+      }
       setResult(report)
     } catch (scanError) {
       setError(errorMessage(scanError))
@@ -83,7 +107,8 @@ export function ScreenshotMessageScanner() {
         </div>
         <p className="max-w-md text-[15px] leading-[1.6] text-body md:pt-8">
           Paste a suspicious message or upload a screenshot. Nova reads the text, extracts the links and explains the
-          scam signals it finds.
+          scam signals it finds. The AI second opinion runs in your browser and needs no API key; first use downloads
+          about 86 MB of public model files.
         </p>
       </div>
 
@@ -95,11 +120,15 @@ export function ScreenshotMessageScanner() {
           hint="PNG, JPG, GIF, WebP or BMP · up to 10 MB"
           buttonLabel="Browse screenshot"
           file={image}
+          disabled={loading}
           previewUrl={previewUrl}
           onFileSelect={handleImagePick}
           onRemove={() => {
             setImage(null)
             setResult(null)
+            setAiReview(null)
+            setAiProgress('')
+            setAiError('')
             setError('')
           }}
         />
@@ -119,8 +148,12 @@ export function ScreenshotMessageScanner() {
           onChange={(event) => {
             setMessage(event.target.value)
             setResult(null)
+            setAiReview(null)
+            setAiProgress('')
+            setAiError('')
             if (error) setError('')
           }}
+          disabled={loading}
           rows={6}
           className="nova-field w-full rounded-2xl px-4 py-3 text-[14px] leading-6 text-ink outline-none placeholder:text-muted"
           placeholder="Paste a suspicious message here..."
@@ -135,14 +168,25 @@ export function ScreenshotMessageScanner() {
 
         {loading && (
           <div className="mt-4">
-            <LoadingState message="Reading the screenshot and checking the wording and links..." />
+            <LoadingState
+              message={aiProgress || 'Reading the screenshot and checking the wording and links...'}
+            />
           </div>
         )}
       </div>
 
       {result && (
         <div className="mt-12">
-          <ScanResults result={result} onBack={() => setResult(null)} />
+          <ScanResults
+            result={result}
+            onBack={() => {
+              setResult(null)
+              setAiReview(null)
+              setAiProgress('')
+              setAiError('')
+            }}
+          />
+          <MessageAiReview review={aiReview} progress={aiProgress} error={aiError} />
         </div>
       )}
     </section>

@@ -3,7 +3,7 @@ import { LoadingState } from '../components/LoadingState'
 import { ScanButton } from '../components/ScanButton'
 import { ScanResults } from '../components/ScanResults'
 import { ThreatDots } from '../components/ThreatDots'
-import { errorMessage, scanLink } from '../lib/scanApi'
+import { errorMessage, scanLink, warmEngine } from '../lib/scanApi'
 import type { ScanResult } from '../types'
 
 /**
@@ -99,6 +99,7 @@ export function LinkScanner() {
                 }}
                 className="h-9 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
                 placeholder="google.com"
+                onFocus={warmEngine}
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="Website address"
