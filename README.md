@@ -1,6 +1,13 @@
-# NOVA ANTIVIRUS
+# NOVA — Open-Source Antivirus & Phishing Scanner
 
-NOVA is a link, file and message scanner with a React frontend and a real Node.js analysis backend. The link scanner is the home page; the navigation opens the file and message scanners. Each scanner shows a three-dot identity indicator (green: no indicators, yellow: unverified or mixed, red: dangerous) and every verdict comes from evidence produced by the backend.
+**NOVA is an experimental open-source security scanner for suspicious URLs, files, phishing messages, and screenshots.** It combines a React frontend with a Node.js analysis backend, YARA-X static rules, OCR, and optional threat-intelligence lookups.
+
+Use NOVA to investigate suspicious links, inspect files without executing them, and review potentially fraudulent messages. The scanner reports evidence and uncertainty; it does not guarantee that an item is safe or replace endpoint protection.
+
+**Try it:** [Live NOVA scanner](https://mouadhhhallem.github.io/nova/) · [Hosted application](https://nova-scanner.onrender.com) · [Report a bug](https://github.com/mouadhhhallem/nova/issues/new?template=bug_report.md) · [Contribute](COMMUNITY.md)
+
+**Built with:** React · TypeScript · Node.js · YARA-X · Tesseract.js
+
 
 **Live:** [GitHub Pages](https://mouadhhhallem.github.io/nova/) · [full app on Render](https://nova-scanner.onrender.com) — both run the real engine; the Pages build calls the Render API.
 
