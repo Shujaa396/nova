@@ -233,3 +233,17 @@ Known limitations:
 * VirusTotal hash lookups are read-only (files are never uploaded to VirusTotal). MalwareAnalyzer receives samples only when the user explicitly consents.
 * DNS uses the host resolver; domain-age data is only available through VirusTotal.
 * Scans are rate-limited per client and not persisted.
+
+
+## Join the community
+
+NOVA is built in the open, and contributions are welcome from testers, developers, translators, designers, and security-minded reviewers.
+
+- **[Start here: Community guide](COMMUNITY.md)** — choose a way to help, learn the contribution process, and understand safe testing rules.
+- **[Browse open issues](https://github.com/mouadhhhallem/nova/issues)** — find a task, ask a question, or report a reproducible bug.
+- **[Contributing guide](CONTRIBUTING.md)** — local setup, tests, and pull-request expectations.
+- **[Security policy](SECURITY.md)** — report vulnerabilities privately.
+
+New here? Start with [the community onboarding issue](https://github.com/mouadhhhallem/nova/issues/1). You do not need to be an expert to help.
+
+NOVA is experimental. A clean scan is not a guarantee that a link or file is safe. Please use harmless test cases and never publish private data, credentials, or live malicious links in public issues.
