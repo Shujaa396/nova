@@ -283,9 +283,10 @@ async function urlHausLookupDomain(domain, authKey) {
 }
 
 function isPublicLookupDomain(domain) {
-  if (!domain || isIP(domain)) return false
-  if (isReservedTestDomain(domain)) return false
-  return domain.includes('.')
+  const host = domain?.toLowerCase().replace(/\.$/, '')
+  if (!host || isIP(host) || isReservedTestDomain(host)) return false
+  if (host.endsWith('.local') || host.endsWith('.internal') || host.endsWith('.home.arpa')) return false
+  return host.includes('.')
 }
 
 async function queryCloudflareDoh(endpoint, name, type = 'A') {
@@ -512,6 +513,7 @@ export function getIntelProviders(overrides = {}) {
     providers.push({
       id: 'virustotal',
       label: 'VirusTotal',
+      external: true,
       lookupUrl: (url) => vtLookupUrl(url, virusTotalKey),
       lookupDomain: (domain) => vtLookupDomain(domain, virusTotalKey),
       lookupHash: (hash) => vtLookupHash(hash, virusTotalKey),
@@ -521,6 +523,7 @@ export function getIntelProviders(overrides = {}) {
     providers.push({
       id: 'google-safe-browsing',
       label: 'Google Safe Browsing',
+      external: true,
       lookupUrl: (url) => gsbLookup(url, gsbKey),
     })
   }
@@ -528,6 +531,7 @@ export function getIntelProviders(overrides = {}) {
     providers.push({
       id: 'urlhaus',
       label: 'URLhaus',
+      external: true,
       lookupUrl: (url) => urlHausLookupUrl(url, urlHausKey),
       lookupDomain: (domain) => urlHausLookupDomain(domain, urlHausKey),
     })
@@ -589,10 +593,12 @@ export async function lookupReputation(
 
   for (const provider of providers) {
     const tasks = []
-    for (const url of targets.urls || []) {
+    const urlsToLookup = provider.external ? publicUrls : targets.urls || []
+    const domainsToLookup = provider.external ? publicDomains : targets.domains || []
+    for (const url of urlsToLookup) {
       if (provider.lookupUrl) tasks.push(provider.lookupUrl(url))
     }
-    for (const domain of targets.domains || []) {
+    for (const domain of domainsToLookup) {
       if (provider.lookupDomain) tasks.push(provider.lookupDomain(domain))
     }
     for (const hash of targets.hashes || []) {

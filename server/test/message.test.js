@@ -45,7 +45,7 @@ test('links in messages are analysed even when defanged', async () => {
 test('a provider-cleared link can produce a safe message verdict', async () => {
   const report = await scanMessage(
     { text: 'Reminder: the meeting notes are at https://example.com/notes', image: null },
-    { providers: [mockProvider('clean')] },
+    { providers: [mockProvider('clean')], publicIntel: false, inspectLinks: false },
   )
 
   assert.equal(report.severity, 'safe')
@@ -75,11 +75,34 @@ test('a short family-emergency message with a money request is flagged', async (
   assert.ok(report.findings.some((finding) => finding.title === 'New-number story combined with a money request'))
 })
 
+test('a prize claim asking for bank account details is a high-confidence threat', async () => {
+  const report = await scanMessage(
+    {
+      text: 'Congratulations, you won $10,000. Send your bank account details to claim your prize.',
+      image: null,
+    },
+    { publicIntel: false, inspectLinks: false },
+  )
+
+  assert.equal(report.severity, 'threat')
+  assert.ok(report.findings.some((finding) => finding.title === 'Request for credentials or security codes'))
+  assert.ok(report.findings.some((finding) => finding.title === 'Prize claim combined with a request for financial details'))
+})
+
+test('ordinary bank notifications are not escalated as credential requests', async () => {
+  const report = await scanMessage(
+    { text: 'Your bank account was credited. Contact your bank using the number on your card.', image: null },
+    { publicIntel: false, inspectLinks: false },
+  )
+
+  assert.equal(report.severity, 'safe')
+})
+
 test('a short delivery-fee smishing message is flagged with its link', async () => {
   const report = await scanMessage({
     text: 'USPS: your parcel is on hold. Pay the $1.99 fee: http://usps-redelivery.xyz/pay',
     image: null,
-  })
+  }, { providers: [], publicIntel: false, inspectLinks: false })
 
   assert.equal(report.severity, 'threat')
   assert.ok(report.findings.some((finding) => finding.title === 'Held parcel, delivery or customs fee'))
@@ -87,7 +110,10 @@ test('a short delivery-fee smishing message is flagged with its link', async () 
 })
 
 test('leetspeak and spaced-letter obfuscation do not evade detection', async () => {
-  const report = await scanMessage({ text: 'V3rify your acc0unt at http://paypa1.com/login', image: null })
+  const report = await scanMessage(
+    { text: 'V3rify your acc0unt at http://paypa1.com/login', image: null },
+    { providers: [], publicIntel: false, inspectLinks: false },
+  )
 
   assert.ok(['suspicious', 'threat'].includes(report.severity), report.severity)
   assert.ok(report.findings.some((finding) => finding.title.includes('paypal')))
@@ -114,7 +140,7 @@ test('a casual brand word next to an ordinary link is not impersonation', async 
   const report = await scanMessage({
     text: 'Lunch at noon, notes are at https://example.com/notes. I have an apple.',
     image: null,
-  })
+  }, { providers: [], publicIntel: false, inspectLinks: false })
 
   assert.equal(report.severity, 'safe')
   assert.ok(!report.findings.some((finding) => finding.title.startsWith('Impersonation:')))
@@ -160,7 +186,7 @@ test('callback refund scams, sextortion, task scams and subtle billing phishes a
       text: "PayPal: You sent $499.00 to Coinbase. If you didn't make this transaction, call +1-888-555-0192 to cancel.",
       image: null,
     },
-    { publicIntel: false, inspectLinks: false },
+    { providers: [], publicIntel: false, inspectLinks: false },
   )
   assert.equal(callback.severity, 'threat', `expected threat, got ${callback.severity}`)
 
@@ -169,7 +195,7 @@ test('callback refund scams, sextortion, task scams and subtle billing phishes a
       text: 'I hacked your phone and recorded your webcam. Transfer 0.05 BTC to bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh0 within 24 hours or I leak the video to all your contacts.',
       image: null,
     },
-    { publicIntel: false, inspectLinks: false },
+    { providers: [], publicIntel: false, inspectLinks: false },
   )
   assert.equal(sextortion.severity, 'threat', `expected threat, got ${sextortion.severity}`)
 
@@ -187,7 +213,7 @@ test('callback refund scams, sextortion, task scams and subtle billing phishes a
       text: 'Your parcel could not be delivered due to an incomplete address. Update your address here: https://track-parcel-info.xyz/dhl',
       image: null,
     },
-    { publicIntel: false, inspectLinks: false },
+    { providers: [], publicIntel: false, inspectLinks: false },
   )
   assert.ok(['suspicious', 'threat'].includes(deliveryIncomplete.severity), deliveryIncomplete.severity)
 
@@ -196,7 +222,7 @@ test('callback refund scams, sextortion, task scams and subtle billing phishes a
       text: 'Your Netflix membership has a billing issue. Update payment at https://billing-support-desk.com/renew',
       image: null,
     },
-    { publicIntel: false, inspectLinks: false },
+    { providers: [], publicIntel: false, inspectLinks: false },
   )
   assert.ok(['suspicious', 'threat'].includes(billingPhish.severity), billingPhish.severity)
 

@@ -23,7 +23,7 @@ test('health endpoint reports engine capabilities', async () => {
   assert.equal(body.status, 'ok')
   assert.equal(body.engines.yara.available, true)
   assert.equal(body.scanners.message.ocr, true)
-  assert.equal(body.threatIntel.configured, false)
+  assert.ok(Array.isArray(body.threatIntel.providers))
   assert.match(body.executionPolicy, /never executed/i)
 })
 

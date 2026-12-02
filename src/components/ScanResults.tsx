@@ -181,8 +181,8 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
 
           {intelUnavailable && (
             <p className="mt-5 border-l-2 border-ink/20 pl-3 text-[12px] leading-5 text-body/70">
-              No external API key (VirusTotal / Safe Browsing) is configured. Verdict reflects NOVA’s static inspection
-              and live public security feeds.
+              No provider key (VirusTotal, Safe Browsing or URLhaus) is configured. Verdict reflects NOVA’s local
+              inspection and available public feeds; uploaded files are never sent to these providers.
             </p>
           )}
         </div>

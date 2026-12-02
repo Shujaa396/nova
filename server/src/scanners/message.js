@@ -70,7 +70,7 @@ const MESSAGE_PATTERNS = [
     category: 'Credential Theft',
     title: 'Request for credentials or security codes',
     pattern:
-      /(?<!never )(?<!not )(?<!n't )\b(?:send|share|provide|give|reply with|tell (?:me|us)|confirm|verify|enter|submit)\b[^.\n]{0,60}\b(?:password|passcode|one[- ]?time (?:code|password)|otp|verification code|security code|pin\b|ssn\b|social security|card number|credit card|debit card|card details|cvv|cvc|iban|routing number|sort code|bank details|login details|credentials|passport|driver'?s licen[sc]e)\b/i,
+      /(?<!never )(?<!not )(?<!n't )\b(?:send|share|provide|give|reply with|tell (?:me|us)|confirm|verify|enter|submit)\b[^.\n]{0,60}\b(?:password|passcode|one[- ]?time (?:code|password)|otp|verification code|security code|pin\b|ssn\b|social security|card number|credit card|debit card|card details|cvv|cvc|iban|routing number|sort code|bank details|bank account(?: number| details?)?|account number|account details|banking information|login details|credentials|passport|driver'?s licen[sc]e)\b/i,
     explanation:
       'Legitimate providers do not ask you to send passwords, card details, or one-time codes. Codes you are told not to share are excluded.',
   },
@@ -451,6 +451,15 @@ export async function scanMessage({ text, image }, options = {}) {
       3,
       'text',
       'Impersonation',
+    )
+  }
+  if (matched.includes('prize') && matched.includes('credential-request')) {
+    add(
+      'Prize claim combined with a request for financial details',
+      'An unexpected win paired with a request for bank or other sensitive account details is a strong prize-scam pattern.',
+      4,
+      'text',
+      'Financial Fraud',
     )
   }
   if (matched.includes('remote-access')) {

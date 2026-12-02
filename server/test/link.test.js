@@ -131,6 +131,20 @@ test('malicious reputation escalates a clean-looking page to a threat', async ()
   assert.ok(report.findings.some((finding) => finding.title.includes('reputation: malicious')))
 })
 
+test('a URLhaus malware match escalates the link verdict to a threat', async () => {
+  const report = await scanLink(
+    { url: `${fixture.origin}/clean` },
+    {
+      allowPrivate: true,
+      publicIntel: false,
+      providers: [mockProvider('malicious', 'URLhaus')],
+    },
+  )
+
+  assert.equal(report.severity, 'threat')
+  assert.ok(report.findings.some((finding) => finding.title === 'URLhaus reputation: malicious'))
+})
+
 test('SSRF protection blocks private destinations unless explicitly allowed', async () => {
   await assert.rejects(
     () => scanLink({ url: 'http://10.0.0.1/admin' }, { allowPrivate: false, providers: [] }),

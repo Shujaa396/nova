@@ -162,26 +162,30 @@ When no provider is configured, every report states that external reputation was
 
 ## Threat intelligence configuration
 
-Both providers are optional. Without either, scans return real local evidence with an explicit "External reputation not verified" finding; a scan with no local indicators is reported as `safe` ("no known threat detected") rather than reputation-verified.
+Provider keys are optional. NOVA also checks the free OpenPhish community feed (refreshed every six hours), Cloudflare Security DNS and RDAP for public link scans. URLhaus offers a free community API and frequently refreshed feeds, but requires a free abuse.ch Auth-Key. Without a provider key, scans still use local analysis and available public feeds, and report when external reputation could not be verified.
 
 Create a `.env` file in the project root (loaded automatically, already git-ignored):
 
 ```bash
 VIRUSTOTAL_API_KEY=your_key_here
 GOOGLE_SAFE_BROWSING_API_KEY=your_key_here
+URLHAUS_AUTH_KEY=your_free_abuse_ch_auth_key
 ```
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `VIRUSTOTAL_API_KEY` | none | Enables URL, domain and file-hash lookups |
-| `GOOGLE_SAFE_BROWSING_API_KEY` | none | Enables Safe Browsing URL lookups |
+| `VIRUSTOTAL_API_KEY` | none | Optional VirusTotal URL, domain and SHA-256 hash lookups; files themselves are never uploaded |
+| `GOOGLE_SAFE_BROWSING_API_KEY` | none | Optional Google Safe Browsing URL lookups; API v4 is deprecated and non-commercial use only |
+| `URLHAUS_AUTH_KEY` | none | Optional URLhaus URL/domain lookups; request a free community key at [auth.abuse.ch](https://auth.abuse.ch/) |
 | `NOVA_HOST` | `127.0.0.1` | API bind address |
 | `NOVA_PORT` | `8787` | API port |
 | `NOVA_CORS_ORIGINS` | loopback Vite origins | Extra allowed browser origins |
 | `NOVA_RATE_LIMIT` | `30` | Scans per minute per client |
 | `NOVA_ALLOW_PRIVATE_TARGETS` | off | Test-only: allows loopback/private targets and arbitrary ports |
 
-NOVA never sends uploaded files or screenshots to a third party; only hashes and URLs/domains are sent to the configured providers, and only when a key exists.
+VirusTotal's personal API key has a low request quota and is subject to VirusTotal's terms; URLhaus's community API is free under its fair-use terms. Google Safe Browsing v4 is deprecated. Check each provider's current terms and eligibility before deploying; API access is not guaranteed to be free for every use case. NOVA never sends uploaded files or screenshots to these providers; VirusTotal receives only a file hash, while configured URL/domain providers receive the submitted URL or domain.
+
+On Render, add `URLHAUS_AUTH_KEY` under the service's Environment settings; never put provider secrets in frontend variables or commit them. An exact URL listed by URLhaus is treated as a threat even if it is now offline. A host-only match with only offline URLs remains a caution because it does not prove the submitted page itself is malicious.
 
 ## Tests
 
@@ -189,7 +193,7 @@ NOVA never sends uploaded files or screenshots to a third party; only hashes and
 npm test
 ```
 
-45 tests pass in about 5 seconds. They do not require network access beyond localhost and do not need API keys.
+The tests use local fixtures and mocked reputation results; they do not need provider API keys.
 
 Coverage:
 

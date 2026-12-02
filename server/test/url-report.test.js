@@ -11,7 +11,7 @@ import {
   isTrustedDomain,
 } from '../src/lib/domain.js'
 import { resolveVerifiedSeverity, severityFromScore } from '../src/lib/report.js'
-import { __testing as intelTesting } from '../src/lib/threatIntel.js'
+import { getIntelProviders, __testing as intelTesting, lookupReputation } from '../src/lib/threatIntel.js'
 
 test('URL normalisation accepts public http(s) links', () => {
   assert.equal(normalizeUrl('example.com').normalized, 'https://example.com/')
@@ -148,6 +148,72 @@ test('threat intelligence statistics are interpreted correctly', () => {
   assert.equal(intelTesting.vtUrlId('https://example.com/'), Buffer.from('https://example.com/').toString('base64url'))
   assert.equal(intelTesting.hasNullRouteAnswer({ Answer: [{ data: '0.0.0.0' }] }), true)
   assert.equal(intelTesting.hasRoutableAnswer({ Answer: [{ data: '93.184.216.34' }] }), true)
+})
+
+test('URLhaus exact URL records are threats even when the listed URL is now offline', async () => {
+  const originalFetch = globalThis.fetch
+  const sampleUrl = 'http://malware-example.net/payload.exe'
+  globalThis.fetch = async (input, options) => {
+    assert.equal(String(input), 'https://urlhaus-api.abuse.ch/v1/url/')
+    assert.equal(options.headers['Auth-Key'], 'test-auth-key')
+    assert.equal(new URLSearchParams(options.body).get('url'), sampleUrl)
+    return new Response(
+      JSON.stringify({
+        query_status: 'ok',
+        url_status: 'offline',
+        threat: 'malware_download',
+        urlhaus_reference: 'https://urlhaus.abuse.ch/url/123/',
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    )
+  }
+
+  try {
+    const urlHaus = getIntelProviders({ urlHausKey: 'test-auth-key' }).find((provider) => provider.id === 'urlhaus')
+    const intel = await lookupReputation(
+      { urls: [sampleUrl], domains: [], hashes: [] },
+      { providers: [urlHaus], publicIntel: false },
+    )
+
+    assert.equal(intel.status, 'malicious')
+    assert.equal(intel.results[0].status, 'malicious')
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
+test('private and reserved URLs are never sent to configured reputation providers', async () => {
+  let lookups = 0
+  const provider = {
+    id: 'test',
+    label: 'Test',
+    external: true,
+    lookupUrl: async () => {
+      lookups += 1
+      return { provider: 'Test', target: 'url', status: 'clean' }
+    },
+    lookupDomain: async () => {
+      lookups += 1
+      return { provider: 'Test', target: 'domain', status: 'clean' }
+    },
+  }
+
+  await lookupReputation(
+    {
+      urls: [
+        'http://127.0.0.1/private',
+        'https://service.example/path',
+        'https://service.test/path',
+        'http://printer.local/status',
+        'http://router.home.arpa/',
+      ],
+      domains: ['127.0.0.1', 'internal.test', 'printer.local', 'router.home.arpa'],
+      hashes: [],
+    },
+    { providers: [provider], publicIntel: false },
+  )
+
+  assert.equal(lookups, 0)
 })
 
 test('regional brand domains are owned and concatenated phishing domains are flagged', () => {
