@@ -254,3 +254,10 @@ NOVA is built in the open, and contributions are welcome from testers, developer
 New here? Start with [the community onboarding issue](https://github.com/mouadhhhallem/nova/issues/1). You do not need to be an expert to help.
 
 NOVA is experimental. A clean scan is not a guarantee that a link or file is safe. Please use harmless test cases and never publish private data, credentials, or live malicious links in public issues.
+
+
+## License
+
+NOVA is distributed under the [MIT License](LICENSE). You may use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the software, subject to the license terms and preservation of the copyright and permission notice.
+
+Third-party dependencies and external threat-intelligence services remain subject to their own licenses and terms. The MIT license for this repository does not grant rights to third-party services, datasets, trademarks, or content.
