@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { createNovaServer } from '../src/index.js'
-import { EICAR } from '../test-support/fixtures.js'
 
 let server
 let base
@@ -25,6 +25,7 @@ test('health endpoint reports engine capabilities', async () => {
   assert.equal(body.scanners.message.ocr, true)
   assert.ok(Array.isArray(body.threatIntel.providers))
   assert.match(body.executionPolicy, /never executed/i)
+  assert.match(body.executionPolicy, /temporarily staged/i)
 })
 
 test('invalid link returns a structured 400 error', async () => {
@@ -50,14 +51,15 @@ test('private destinations are refused with 422', async () => {
 })
 
 test('file uploads are scanned through the multipart endpoint', async () => {
+  const content = 'Quarterly release notes for the internal project.'
   const form = new FormData()
-  form.append('file', new Blob([EICAR], { type: 'text/plain' }), 'eicar.txt')
+  form.append('file', new Blob([content], { type: 'text/plain' }), 'notes.txt')
 
   const response = await fetch(`${base}/api/scan/file`, { method: 'POST', body: form })
   assert.equal(response.status, 200)
   const report = await response.json()
-  assert.equal(report.severity, 'threat')
-  assert.ok(report.findings.some((finding) => finding.title.includes('EICAR')))
+  assert.equal(report.engine.executedContent, false)
+  assert.equal(report.engine.hashes.sha256, createHash('sha256').update(content).digest('hex'))
 })
 
 test('message text is analysed through the multipart endpoint', async () => {

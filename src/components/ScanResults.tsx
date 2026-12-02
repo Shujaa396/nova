@@ -57,6 +57,7 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
     (finding) => finding.severity !== 'suspicious' && finding.severity !== 'threat',
   )
   const checks = engine?.checks ?? []
+  const publicAnalysis = engine?.publicAnalysis
   const checksPassed = checks.filter((check) => check.status === 'ok').length
   const layers = engine?.layers ?? []
   const categories = engine?.categories ?? []
@@ -82,9 +83,37 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
           {engine?.version ? ` v${engine.version}` : ''}
         </span>
         <span aria-hidden="true">·</span>
-        <span>nothing was executed</span>
+        <span>NOVA never executes uploaded content</span>
         <span className="ml-auto hidden sm:block">made by NOVA</span>
       </div>
+
+      {publicAnalysis && (
+        <div className="border-b border-ink/10 bg-white/60 px-4 py-4 sm:px-7">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-ink">
+              {publicAnalysis.provider}
+            </h3>
+            <span className="nova-mono text-[9.5px] uppercase tracking-[0.08em] text-muted">
+              {publicAnalysis.status === 'submitted'
+                ? 'Submitted publicly'
+                : publicAnalysis.status === 'static_only'
+                  ? 'Static only'
+                  : 'Unavailable'}
+            </span>
+          </div>
+          <p className="mt-2 text-[12.5px] leading-5 text-body/75">{publicAnalysis.detail}</p>
+          {publicAnalysis.reportUrl && (
+            <a
+              href={publicAnalysis.reportUrl}
+              target="_blank"
+              rel="noreferrer noopener"
+              className="mt-3 inline-flex min-h-11 items-center text-[12px] font-medium text-hot underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hot/40"
+            >
+              Open public report (JSON)
+            </a>
+          )}
+        </div>
+      )}
 
       <div className="grid lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
         <div className="relative border-b border-ink/10 bg-white/35 p-4 sm:p-8 lg:border-b-0 lg:border-r">
@@ -191,8 +220,8 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
 
           {intelUnavailable && (
             <p className="mt-5 rounded-xl bg-white/70 p-3 text-[12px] leading-5 text-body/80">
-              No provider key (VirusTotal, Safe Browsing or URLhaus) is configured. Verdict reflects NOVA’s local
-              inspection and available public feeds; uploaded files are never sent to these providers.
+              External reputation did not verify this file. Configured reputation providers receive lookup indicators,
+              such as file hashes; MalwareAnalyzer receives a sample only when you explicitly opted in above.
             </p>
           )}
         </div>

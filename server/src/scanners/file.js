@@ -131,7 +131,9 @@ export async function scanFile({ buffer, fileName, mimeType }, options = {}) {
       analyzePdfFile(buffer, add)
       checks[staticCheckIndex] = makeCheck('Static content analysis', 'ok', 'PDF structural keywords inspected.')
     } else if (detected.kind === 'zip') {
-      analyzeZipFile(buffer, detected, add)
+      const archive = analyzeZipFile(buffer, detected, add)
+      if (extension === '.apk') analyzeAndroidPackage(archive, add)
+      if (extension === '.ipa') analyzeIpaPackage(archive, add)
       checks[staticCheckIndex] = makeCheck('Static content analysis', 'ok', 'ZIP/OOXML central directory inspected without extraction to disk.')
     } else if (detected.kind === 'ole') {
       analyzeOleFile(buffer, add)
@@ -239,7 +241,7 @@ export async function scanFile({ buffer, fileName, mimeType }, options = {}) {
       declaredMime: mimeType || null,
     },
     methodology:
-      'Hashes, magic-byte type detection, bounded header/structure parsing, static content patterns, YARA-X signatures and optional hash reputation lookups. The file is held in memory and never written to disk or executed.',
+      'Hashes, magic-byte type detection, bounded header/structure parsing, static content patterns, YARA-X signatures and optional hash reputation lookups. NOVA never executes uploaded files; large uploads are temporarily spooled during transfer and removed after scanning.',
   })
 }
 
@@ -327,7 +329,7 @@ function analyzeZipFile(buffer, detected, add) {
   const zip = analyzeZip(buffer)
   if (!zip.valid) {
     add('ZIP central directory unreadable', 'Archive entries could not be enumerated, so its contents were not verified.', 2)
-    return
+    return zip
   }
   add(
     'Archive contents',
@@ -367,6 +369,78 @@ function analyzeZipFile(buffer, detected, add) {
   }
   if (detected.label.includes('macros')) {
     add('Macro-enabled document format', `The package identifies itself as ${detected.label}.`, 3)
+  }
+  return zip
+}
+
+function analyzeAndroidPackage(zip, add) {
+  if (!zip.valid) return
+  if (!zip.mobile.androidManifest) {
+    add(
+      'Android package manifest missing',
+      'No AndroidManifest.xml entry was found. The APK package structure could not be verified.',
+      2,
+    )
+    return
+  }
+
+  add(
+    'Android package manifest present',
+    'The manifest entry was found but not decoded; permissions and exported components were not inspected.',
+    0,
+  )
+  if (zip.mobile.dexFiles > 0) {
+    add(
+      'Android bytecode present',
+      `${zip.mobile.dexFiles} DEX file(s) were found. NOVA does not decompile or execute this bytecode.`,
+      0,
+    )
+  }
+  if (zip.mobile.nativeLibraries > 0) {
+    add(
+      'Android native libraries present',
+      `${zip.mobile.nativeLibraries} native library file(s) were found but not disassembled.`,
+      0,
+    )
+  }
+  if (zip.mobile.androidSignerFiles > 0) {
+    add(
+      'APK signing metadata present',
+      'Signature metadata was found; NOVA does not verify its certificate or package signature.',
+      0,
+    )
+  }
+}
+
+function analyzeIpaPackage(zip, add) {
+  if (!zip.valid) return
+  if (zip.mobile.iosInfoPlists === 0) {
+    add(
+      'iOS app metadata missing',
+      'No Payload/*.app/Info.plist entry was found. The IPA bundle structure could not be verified.',
+      2,
+    )
+    return
+  }
+
+  add(
+    'iOS app bundle metadata present',
+    `${zip.mobile.iosInfoPlists} app metadata file(s) were found but not decoded; NOVA does not execute or disassemble iOS apps.`,
+    0,
+  )
+  if (zip.mobile.iosCodeSignatureFiles > 0) {
+    add(
+      'iOS signature metadata present',
+      'A code-signature resource file was found; NOVA does not verify the app signature or publisher.',
+      0,
+    )
+  }
+  if (zip.mobile.iosProvisioningProfiles > 0) {
+    add(
+      'iOS provisioning profile present',
+      'An embedded provisioning profile was found but not validated.',
+      0,
+    )
   }
 }
 

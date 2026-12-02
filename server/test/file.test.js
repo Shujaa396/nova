@@ -71,6 +71,34 @@ test('archives containing executables are flagged', async () => {
   assert.ok(report.findings.some((finding) => finding.title === 'Executable files inside the archive'))
 })
 
+test('APK package markers are reported without decoding or executing the app', async () => {
+  const zip = createZip([
+    { name: 'AndroidManifest.xml', data: 'binary manifest placeholder' },
+    { name: 'classes.dex', data: 'dex placeholder' },
+    { name: 'lib/arm64-v8a/libsample.so', data: 'native library placeholder' },
+    { name: 'META-INF/CERT.RSA', data: 'signature placeholder' },
+  ])
+  const report = await scan(zip, 'sample.apk')
+  const findings = report.findings.map((finding) => `${finding.title} ${finding.explanation}`)
+
+  assert.ok(findings.some((finding) => finding.includes('Android package manifest present')))
+  assert.ok(findings.some((finding) => finding.includes('Android bytecode present')))
+  assert.ok(findings.some((finding) => finding.includes('APK signing metadata present')))
+  assert.ok(findings.some((finding) => finding.includes('not decoded')))
+})
+
+test('IPA bundle markers are reported without executing or disassembling the app', async () => {
+  const zip = createZip([
+    { name: 'Payload/Nova.app/Info.plist', data: 'plist placeholder' },
+    { name: 'Payload/Nova.app/_CodeSignature/CodeResources', data: 'signature placeholder' },
+    { name: 'Payload/Nova.app/embedded.mobileprovision', data: 'profile placeholder' },
+  ])
+  const report = await scan(zip, 'sample.ipa')
+
+  assert.ok(report.findings.some((finding) => finding.title === 'iOS app bundle metadata present'))
+  assert.ok(report.findings.some((finding) => finding.explanation.includes('does not execute or disassemble')))
+})
+
 test('file type mismatches are reported', async () => {
   const report = await scan(buildMinimalPe(), 'photo.jpg')
 

@@ -116,10 +116,11 @@ export function scanLink(url: string): Promise<ScanResult> {
   )
 }
 
-export function scanFile(file: File): Promise<ScanResult> {
+export function scanFile(file: File, publicAnalysisConsent = false): Promise<ScanResult> {
   const form = new FormData()
   form.append('file', file, file.name)
-  return postJson('/api/scan/file', form, undefined, 90_000)
+  if (publicAnalysisConsent) form.append('publicAnalysisConsent', 'true')
+  return postJson('/api/scan/file', form, undefined, 480_000)
 }
 
 export function scanMessage(text: string, screenshot: File | null): Promise<ScanResult> {

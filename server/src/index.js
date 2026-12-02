@@ -15,10 +15,16 @@ import { intelAvailability } from './lib/threatIntel.js'
 import { enforceRateLimit } from './lib/limiter.js'
 import { readMultipart, findUpload } from './lib/multipart.js'
 import { createGate, withGate } from './lib/semaphore.js'
+import {
+  MAX_PUBLIC_ANALYSIS_BYTES,
+  PublicAnalysisError,
+  publicAnalysisErrorMessage,
+  submitPublicAnalysis,
+} from './lib/publicAnalysis.js'
 
 const gates = {
   link: createGate(4),
-  file: createGate(2),
+  file: createGate(1),
   message: createGate(2),
 }
 
@@ -124,7 +130,7 @@ async function handleHealth(response) {
       screenshotBytes: config.limits.screenshotBytes,
       maxRedirects: config.limits.maxFetchRedirects,
     },
-    executionPolicy: 'Uploaded content is never executed and never written to disk.',
+    executionPolicy: 'Uploaded content is never executed by NOVA; file uploads are temporarily staged and removed after scanning.',
   })
 }
 
@@ -141,22 +147,83 @@ async function handleLinkScan(request, response) {
 
 async function handleFileScan(request, response) {
   enforceRateLimit(`${clientKey(request)}:file`)
-  const { files } = await readMultipart(request, {
-    maxFileBytes: config.limits.fileBytes,
-    maxFiles: 1,
-  })
-  const upload = findUpload(files, 'file') || files[0]
-  if (!upload) throw scanErrors.missingFile()
-  const result = await withGate(
-    gates.file,
-    () => withDeadline(
-      scanFile({ buffer: upload.buffer, fileName: upload.filename, mimeType: upload.mimeType }, {}),
+  if (!gates.file.tryEnter()) {
+    request.resume()
+    throw scanErrors.workerBusy()
+  }
+
+  let cleanupUpload = async () => {}
+  try {
+    const uploadResult = await readMultipart(request, {
+      maxFileBytes: config.limits.fileBytes,
+      maxFiles: 1,
+      tempFiles: true,
+    })
+    cleanupUpload = uploadResult.cleanup
+
+    const upload = findUpload(uploadResult.files, 'file') || uploadResult.files[0]
+    if (!upload) throw scanErrors.missingFile()
+
+    const publicConsent = uploadResult.fields.publicAnalysisConsent
+    if (publicConsent && publicConsent !== 'true' && publicConsent !== 'false') {
+      throw scanErrors.badRequest('The public-analysis consent value is invalid.')
+    }
+
+    let buffer
+    try {
+      buffer = upload.path ? await fs.readFile(upload.path) : upload.buffer
+    } catch (error) {
+      if (!upload.path) throw error
+      console.warn('Temporary upload could not be read:', error.code || 'UNKNOWN')
+      throw new ScanError(
+        'UPLOAD_STORAGE_FAILED',
+        500,
+        'The upload could not be read from temporary storage; no scan result was produced.',
+      )
+    }
+    const result = await withDeadline(
+      scanFile({ buffer, fileName: upload.filename, mimeType: upload.mimeType }, {}),
       config.timeouts.overallFile,
       'File scan',
-    ),
-    scanErrors.workerBusy,
-  )
-  sendJson(response, 200, result)
+    )
+
+    if (publicConsent === 'true') {
+      if (buffer.length > MAX_PUBLIC_ANALYSIS_BYTES) {
+        result.engine.publicAnalysis = {
+          provider: 'MalwareAnalyzer by Cyble',
+          status: 'static_only',
+          detail:
+            'The public service accepts files up to 32 MB without an account. NOVA completed its static scan; no external submission was made.',
+        }
+      } else {
+        try {
+          result.engine.publicAnalysis = await submitPublicAnalysis({
+            buffer,
+            fileName: upload.filename,
+            sha256: result.engine.hashes.sha256,
+          })
+        } catch (error) {
+          const code = error instanceof PublicAnalysisError ? error.code : 'UNEXPECTED'
+          console.warn('MalwareAnalyzer public submission failed:', code)
+          result.engine.publicAnalysis = {
+            provider: 'MalwareAnalyzer by Cyble',
+            status: 'unavailable',
+            detail: publicAnalysisErrorMessage(error),
+          }
+        }
+      }
+    }
+
+    await cleanupUpload()
+    cleanupUpload = async () => {}
+    sendJson(response, 200, result)
+  } finally {
+    try {
+      await cleanupUpload()
+    } finally {
+      gates.file.leave()
+    }
+  }
 }
 
 async function handleMessageScan(request, response) {
@@ -332,7 +399,7 @@ export function createNovaServer() {
     })
   })
   server.headersTimeout = 30_000
-  server.requestTimeout = 120_000
+  server.requestTimeout = 300_000
   server.keepAliveTimeout = 5_000
   return server
 }

@@ -30,7 +30,7 @@ export const config = {
   limits: {
     linkBodyBytes: 16 * 1024,
     messageBodyBytes: 64 * 1024,
-    fileBytes: 25 * 1024 * 1024,
+    fileBytes: 100 * 1024 * 1024,
     screenshotBytes: 10 * 1024 * 1024,
     maxMessageChars: 20000,
     maxHtmlBytes: 1.5 * 1024 * 1024,
@@ -43,7 +43,7 @@ export const config = {
     dns: 5000,
     fetch: 15000,
     overallLink: 45000,
-    overallFile: 30000,
+    overallFile: 120000,
     overallMessage: 90000,
     ocr: 60000,
     threatIntel: 12000,

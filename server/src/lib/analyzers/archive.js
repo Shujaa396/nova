@@ -53,6 +53,15 @@ export function analyzeZip(buffer) {
     contentTypes: null,
     hasMacroContentType: false,
     isOoxml: false,
+    mobile: {
+      androidManifest: false,
+      dexFiles: 0,
+      nativeLibraries: 0,
+      androidSignerFiles: 0,
+      iosInfoPlists: 0,
+      iosCodeSignatureFiles: 0,
+      iosProvisioningProfiles: 0,
+    },
     comment: '',
   }
 
@@ -91,6 +100,7 @@ export function analyzeZip(buffer) {
       const localOffset = buffer.readUInt32LE(cursor + 42)
       if (cursor + 46 + nameLength > buffer.length) break
       const name = buffer.toString(flags & 0x800 ? 'utf8' : 'latin1', cursor + 46, cursor + 46 + nameLength)
+      trackMobileEntry(result, name)
 
       const entry = {
         name,
@@ -169,6 +179,7 @@ function scanLocalHeaders(buffer, result) {
     const nameLength = buffer.readUInt16LE(offset + 26)
     const extraLength = buffer.readUInt16LE(offset + 28)
     const name = buffer.toString(flags & 0x800 ? 'utf8' : 'latin1', offset + 30, offset + 30 + nameLength)
+    trackMobileEntry(result, name)
     result.entries.push({
       name,
       compressedSize,
@@ -196,6 +207,17 @@ function scanLocalHeaders(buffer, result) {
   }
   result.valid = count > 0
   return result
+}
+
+function trackMobileEntry(result, name) {
+  const mobile = result.mobile
+  if (name === 'AndroidManifest.xml') mobile.androidManifest = true
+  if (/^classes\d*\.dex$/i.test(name)) mobile.dexFiles += 1
+  if (/^lib\/[^/]+\/[^/]+\.so$/i.test(name)) mobile.nativeLibraries += 1
+  if (/^META-INF\/[^/]+\.(RSA|DSA|EC)$/i.test(name)) mobile.androidSignerFiles += 1
+  if (/^Payload\/[^/]+\.app\/Info\.plist$/i.test(name)) mobile.iosInfoPlists += 1
+  if (/^Payload\/[^/]+\.app\/_CodeSignature\/CodeResources$/i.test(name)) mobile.iosCodeSignatureFiles += 1
+  if (/^Payload\/[^/]+\.app\/embedded\.mobileprovision$/i.test(name)) mobile.iosProvisioningProfiles += 1
 }
 
 export function analyzeRar(buffer) {

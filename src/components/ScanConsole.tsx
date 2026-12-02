@@ -10,7 +10,8 @@ import type { ScanResult } from '../types'
 
 export type ScanMode = 'link' | 'file' | 'message'
 
-const MAX_FILE_SIZE = 25 * 1024 * 1024
+const MAX_FILE_SIZE = 100 * 1024 * 1024
+const MAX_PUBLIC_ANALYSIS_SIZE = 32 * 1024 * 1024
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024
 const allowedExtensions = [
   '.pdf',
@@ -18,6 +19,8 @@ const allowedExtensions = [
   '.docx',
   '.txt',
   '.zip',
+  '.apk',
+  '.ipa',
   '.png',
   '.jpg',
   '.jpeg',
@@ -198,17 +201,19 @@ function LinkPanel({ result, onResult }: PanelProps) {
 
 function FilePanel({ result, onResult }: PanelProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [publicAnalysisConsent, setPublicAnalysisConsent] = useState(false)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
   function handleFilePick(file: File) {
+    setPublicAnalysisConsent(false)
     if (!hasAllowedExtension(file.name)) {
-      setError('Unsupported file type. Allowed: PDF, DOC/DOCX, TXT, ZIP, JPG/PNG, EXE, MSI, JS')
+      setError('Unsupported file type. Allowed: PDF, DOC/DOCX, TXT, ZIP, APK, IPA, JPG/PNG, EXE, MSI, JS')
       return
     }
 
     if (file.size > MAX_FILE_SIZE) {
-      setError('File is too large. Maximum size is 25 MB.')
+      setError('File is too large. Maximum size is 100 MB.')
       return
     }
 
@@ -228,7 +233,7 @@ function FilePanel({ result, onResult }: PanelProps) {
     setLoading(true)
 
     try {
-      onResult(await scanFile(selectedFile))
+      onResult(await scanFile(selectedFile, publicAnalysisConsent))
     } catch (scanError) {
       setError(errorMessage(scanError))
     } finally {
@@ -242,7 +247,7 @@ function FilePanel({ result, onResult }: PanelProps) {
         id="file-upload"
         label="File upload"
         accept={allowedExtensions.join(',')}
-        hint="PDF, Office, TXT, ZIP, JPG/PNG, EXE, MSI, JS · up to 25 MB"
+        hint="PDF, Office, TXT, ZIP, APK, IPA, JPG/PNG, EXE, MSI, JS · up to 100 MB"
         buttonLabel="Browse files"
         file={selectedFile}
         error={error}
@@ -250,10 +255,43 @@ function FilePanel({ result, onResult }: PanelProps) {
         onFileSelect={handleFilePick}
         onRemove={() => {
           setSelectedFile(null)
+          setPublicAnalysisConsent(false)
           onResult(null)
           setError('')
         }}
       />
+
+      <div className="mt-4 rounded-2xl border border-ink/10 bg-white/55 p-4">
+        <label className="flex min-h-11 cursor-pointer items-start gap-3 text-[13px] leading-5 text-ink">
+          <input
+            type="checkbox"
+            className="mt-1 h-4 w-4 shrink-0 accent-hot"
+            checked={publicAnalysisConsent}
+            disabled={!selectedFile || selectedFile.size > MAX_PUBLIC_ANALYSIS_SIZE}
+            onChange={(event) => setPublicAnalysisConsent(event.target.checked)}
+          />
+          <span>
+            <span className="block font-medium">Also submit to MalwareAnalyzer for public analysis</span>
+            <span className="mt-1 block text-body/75">
+              This sends the file to a third party. The sample and report may be publicly visible; do not submit
+              private or sensitive files.
+            </span>
+          </span>
+        </label>
+        {selectedFile && selectedFile.size > MAX_PUBLIC_ANALYSIS_SIZE ? (
+          <p className="mt-2 text-[12px] leading-5 text-body/75" role="note">
+            Public submissions without an account are limited to 32 MB. NOVA will scan this file locally only.
+          </p>
+        ) : selectedFile?.name.toLowerCase().endsWith('.ipa') ? (
+          <p className="mt-2 text-[12px] leading-5 text-body/75" role="note">
+            iOS apps are not executed by the provider; any external result is static analysis only.
+          </p>
+        ) : selectedFile?.name.toLowerCase().endsWith('.apk') ? (
+          <p className="mt-2 text-[12px] leading-5 text-body/75" role="note">
+            Android execution depends on the provider&apos;s available sandbox tier. NOVA never executes the app.
+          </p>
+        ) : null}
+      </div>
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-5">
         <ThreatDots

@@ -127,20 +127,23 @@ Scripts on the page are never executed.
 
 ## What the File Scanner actually does
 
-1. Validates extension (allow-list), non-empty content and the 25 MB cap.
+1. Validates extension (allow-list), non-empty content and the 100 MiB cap.
 2. Computes SHA-256, SHA-1 and MD5, plus whole-file entropy.
 3. Detects the real container from magic bytes and flags extension mismatches.
 4. Runs the bundled YARA-X rules in WebAssembly with a hard 5 s timeout.
 5. Applies a type-specific static analyser:
    - **PE** – DOS/COFF/optional headers, machine, subsystem, compile timestamp, section table and entropy, writable+executable sections, packer section names, overlay size, import table (DLLs, functions, injection-related APIs), Authenticode presence.
    - **PDF** – `/JavaScript`, `/JS`, `/OpenAction`, `/AA`, `/Launch`, `/EmbeddedFile`, `/RichMedia`, `/XFA`, `/SubmitForm`, encryption, object/stream counts and the script-on-open combination.
-   - **ZIP / OOXML** – central-directory parsing without disk extraction, `[Content_Types].xml` macro flags, `vbaProject.bin`, embedded executables and scripts, encryption, path traversal, extreme compression ratios. Small metadata entries are inflated in memory under a 1 MB cap.
+   - **ZIP / OOXML** – central-directory parsing without extraction, `[Content_Types].xml` macro flags, `vbaProject.bin`, embedded executables and scripts, encryption, path traversal, extreme compression ratios. Small metadata entries are inflated in memory under a 1 MB cap.
+   - **APK / IPA** – checks package structure and selected manifest, bytecode, native-library, signing, bundle-metadata and provisioning-file names. NOVA does not decode Android permissions, decompile app code, verify app signatures or execute either platform's apps.
    - **OLE (DOC/XLS/PPT/MSI) and RTF** – macro storage markers, auto-run entry points (`AutoOpen`, `Document_Open`, `Workbook_Open`), shell/process references, download APIs, embedded objects.
    - **Images** – dimensions, trailing data after the logical end of file, embedded `MZ`/`PK`/`%PDF`/`<?php`/HTML signatures, metadata chunks.
    - **Scripts/HTML/text** – the same static primitives as the link scanner, plus PowerShell/`certutil`/BITS/`mshta`/`regsvr32`/WMIC patterns and embedded URLs.
 6. Looks up the SHA-256 hash in the configured threat-intelligence providers.
 
-Files are held in memory, never written to disk and never executed. There is no sandbox detonation: this is static analysis only.
+Uploads are streamed to a per-upload temporary directory while receiving, then loaded for static analysis and removed after the scan. NOVA never executes uploaded content.
+
+The file form accepts files up to 100 MiB. Users can separately opt in to submit a file of up to 32 MiB to MalwareAnalyzer by Cyble for public analysis. Submitted samples and reports may be publicly visible; never submit private or sensitive files. NOVA does not fetch provider reports automatically. Android dynamic analysis depends on the provider's available sandbox tier, and iOS apps are not dynamically executed by the provider. Files over 32 MiB are scanned locally only.
 
 ## What the Screenshot / Message Scanner actually does
 
@@ -185,7 +188,7 @@ URLHAUS_AUTH_KEY=your_free_abuse_ch_auth_key
 | `NOVA_RATE_LIMIT` | `30` | Scans per minute per client |
 | `NOVA_ALLOW_PRIVATE_TARGETS` | off | Test-only: allows loopback/private targets and arbitrary ports |
 
-VirusTotal's personal API key has a low request quota and is subject to VirusTotal's terms; URLhaus's community API is free under its fair-use terms. Google Safe Browsing v4 is deprecated. Check each provider's current terms and eligibility before deploying; API access is not guaranteed to be free for every use case. NOVA never sends uploaded files or screenshots to these providers; VirusTotal receives only a file hash, while configured URL/domain providers receive the submitted URL or domain.
+VirusTotal's personal API key has a low request quota and is subject to VirusTotal's terms; URLhaus's community API is free under its fair-use terms. Google Safe Browsing v4 is deprecated. Check each provider's current terms and eligibility before deploying; API access is not guaranteed to be free for every use case. NOVA never sends uploaded files or screenshots to these reputation endpoints: VirusTotal receives only file hashes, while configured URL/domain providers receive the submitted URL or domain. MalwareAnalyzer is separate and receives a file only after explicit per-scan consent.
 
 On Render, add `URLHAUS_AUTH_KEY` under the service's Environment settings; never put provider secrets in frontend variables or commit them. An exact URL listed by URLhaus is treated as a threat even if it is now offline. A host-only match with only offline URLs remains a caution because it does not prove the submitted page itself is malicious.
 
@@ -201,7 +204,9 @@ Coverage:
 
 * **`url-report.test.js`** – URL normalisation, SSRF address classification (IPv4/IPv6), registrable domains, typosquat detection, risk scoring, and verdict resolution (indicators win, unverified reputation is stated).
 * **`link.test.js`** – local phishing page (external credential form, hidden iframe, obfuscated JS), clean page never reported without qualification, clean-reputation behaviour, malicious reputation escalation, SSRF rejection, redirect chain, non-HTML destination.
-* **`file.test.js`** – YARA ruleset load, real EICAR detection with the correct SHA-256, synthetic PE with an RWX section, PDF JavaScript, macro-enabled OOXML, executable inside a ZIP, extension mismatch, obfuscated JS, no-indicator and provider-cleared results, invalid inputs.
+* **`file.test.js`** – YARA ruleset load, real EICAR detection with the correct SHA-256, synthetic PE with an RWX section, PDF JavaScript, macro-enabled OOXML, APK/IPA package markers, executable inside a ZIP, extension mismatch, obfuscated JS, no-indicator and provider-cleared results, invalid inputs.
+* **`multipart.test.js`** – temporary upload spooling, cleanup and oversized-stream rejection.
+* **`public-analysis.test.js`** – consented provider request shape, filename sanitization, size limit and rate-limit handling with mocked responses.
 * **`message.test.js`** – phishing wording, benign text with no indicators, defanged links, provider-cleared `safe`, OCR of a synthetic phishing screenshot, empty/non-image rejection.
 * **`api.test.js`** – health, structured errors, SSRF refusal, multipart file and message uploads, empty submissions, 404/405 handling.
 
@@ -209,8 +214,8 @@ The OCR fixture (`server/test/fixtures/phishing-screenshot.png`) is a generated 
 
 ## Security model and limits
 
-* No execution, emulation or sandbox detonation of uploaded content.
-* No uploads are written to disk; analysis is in-memory.
+* NOVA does not execute, emulate or sandbox uploaded content. Optional public-provider submission is a separate, explicit user choice.
+* File uploads are temporarily written into a per-upload staging directory with generated names, then removed after scanning. Temporary storage is not a sandbox.
 * SSRF protection on every outbound request, including redirects.
 * Body-size, timeout, redirect, archive-expansion, YARA-ruleset and concurrency limits.
 * YARA-X runs as WebAssembly inside the server process with a per-scan timeout.
@@ -219,11 +224,12 @@ The OCR fixture (`server/test/fixtures/phishing-screenshot.png`) is a generated 
 Known limitations:
 
 * Static analysis cannot prove a file is harmless; packed or novel malware can evade the bundled rules.
-* No dynamic detonation, PE emulation or sandbox.
+* No local dynamic detonation, PE emulation or sandbox. Provider-side Android detonation is not guaranteed; iOS apps are not dynamically executed.
+* APK/IPA checks are limited to selected ZIP entry names and package structure; manifests, signatures and app code are not fully analyzed.
 * ZIP/OOXML is inspected structurally; RAR and 7z are recognised but not unpacked.
 * OCR is English-only, depends on image quality, and its model is downloaded from the jsDelivr CDN the first time a screenshot is scanned (cached in memory for the process, not to disk). The screenshot is sent to the configured NOVA scanner service for OCR; extracted text is returned to the browser.
 * Message detection uses deterministic wording, link and domain rules only. It downloads nothing, uses no AI provider and keeps the text inside the scan request.
 * Threat intelligence is only as current as the configured provider; without keys, a no-indicator result is "no known threat detected", not a reputation-verified clean verdict.
-* VirusTotal hash lookups are read-only (files are never uploaded for analysis).
+* VirusTotal hash lookups are read-only (files are never uploaded to VirusTotal). MalwareAnalyzer receives samples only when the user explicitly consents.
 * DNS uses the host resolver; domain-age data is only available through VirusTotal.
 * Scans are rate-limited per client and not persisted.

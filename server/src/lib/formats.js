@@ -11,6 +11,8 @@ const EXTENSION_KINDS = new Map([
   ['.ppt', 'ole'],
   ['.pptx', 'zip'],
   ['.zip', 'zip'],
+  ['.apk', 'zip'],
+  ['.ipa', 'zip'],
   ['.png', 'png'],
   ['.jpg', 'jpeg'],
   ['.jpeg', 'jpeg'],
@@ -42,7 +44,7 @@ const EXTENSION_KINDS = new Map([
 /** Browsers and the file form accept these extensions. */
 export const ALLOWED_EXTENSIONS = [
   '.pdf', '.doc', '.docx', '.docm', '.xls', '.xlsx', '.xlsm', '.ppt', '.pptx',
-  '.txt', '.zip', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.exe', '.dll',
+  '.txt', '.zip', '.apk', '.ipa', '.png', '.jpg', '.jpeg', '.gif', '.webp', '.exe', '.dll',
   '.msi', '.js', '.mjs', '.vbs', '.ps1', '.bat', '.cmd', '.hta', '.rtf',
 ]
 

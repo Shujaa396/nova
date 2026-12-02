@@ -49,6 +49,13 @@ export interface ScanIntel {
   results?: ScanIntelResult[]
 }
 
+export interface PublicAnalysisResult {
+  provider: string
+  status: 'submitted' | 'static_only' | 'unavailable'
+  reportUrl?: string
+  detail: string
+}
+
 export interface ScanEngine {
   name: string
   version: string
@@ -62,6 +69,7 @@ export interface ScanEngine {
   domainInfo?: ScanDomainInfo | null
   layers?: ScanLayer[]
   executedContent?: boolean
+  publicAnalysis?: PublicAnalysisResult
 }
 
 export interface ScanResult {

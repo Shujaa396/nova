@@ -1,35 +1,49 @@
 import Busboy from 'busboy'
-import { scanErrors } from './errors.js'
+import { randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { mkdtemp, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { pipeline } from 'node:stream/promises'
+import { ScanError, scanErrors } from './errors.js'
 
 /**
- * Streams a multipart body and buffers only the parts we need, enforcing size
- * limits while reading so a huge upload cannot exhaust memory.
+ * Streams a multipart body into bounded memory or private temporary files,
+ * enforcing size limits while reading.
  */
-export function readMultipart(request, options = {}) {
+export async function readMultipart(request, options = {}) {
   const maxFileBytes = options.maxFileBytes ?? 10 * 1024 * 1024
   const maxFiles = options.maxFiles ?? 1
   const maxFieldBytes = options.maxFieldBytes ?? 32 * 1024
 
-  return new Promise((resolve, reject) => {
-    let busboy
-    try {
-      busboy = Busboy({
-        headers: request.headers,
-        limits: {
-          fileSize: maxFileBytes,
-          files: maxFiles,
-          fields: 8,
-          fieldSize: maxFieldBytes,
-          parts: 12,
-        },
-      })
-    } catch {
-      reject(scanErrors.badRequest('Expected a multipart/form-data upload.'))
-      return
-    }
+  let busboy
+  try {
+    busboy = Busboy({
+      headers: request.headers,
+      limits: {
+        fileSize: maxFileBytes,
+        files: maxFiles,
+        fields: 8,
+        fieldSize: maxFieldBytes,
+        parts: 12,
+      },
+    })
+  } catch {
+    throw scanErrors.badRequest('Expected a multipart/form-data upload.')
+  }
 
+  const tempDir = options.tempFiles ? await mkdtemp(path.join(os.tmpdir(), 'nova-upload-')) : null
+  let cleaned = false
+  const cleanup = async () => {
+    if (!tempDir || cleaned) return
+    cleaned = true
+    await rm(tempDir, { recursive: true, force: true })
+  }
+
+  return new Promise((resolve, reject) => {
     const fields = {}
     const files = []
+    const pendingFiles = []
     let failure = null
     let finished = false
 
@@ -45,32 +59,48 @@ export function readMultipart(request, options = {}) {
 
     busboy.on('file', (name, stream, info) => {
       const chunks = []
+      const filePath = tempDir ? path.join(tempDir, randomUUID()) : null
       let size = 0
       let truncated = false
 
       stream.on('data', (chunk) => {
         size += chunk.length
-        chunks.push(chunk)
+        if (!filePath) chunks.push(chunk)
       })
       stream.on('limit', () => {
         truncated = true
       })
-      stream.on('error', () => {
-        fail(scanErrors.badRequest('The upload stream failed.'))
-      })
-      stream.on('end', () => {
+
+      const completed = filePath
+        ? pipeline(stream, createWriteStream(filePath, { flags: 'wx', mode: 0o600 }))
+        : new Promise((resolveFile, rejectFile) => {
+            stream.on('end', resolveFile)
+            stream.on('error', rejectFile)
+          })
+
+      pendingFiles.push(completed.then(() => {
         if (truncated) {
           fail(scanErrors.fileTooLarge(Math.round(maxFileBytes / (1024 * 1024))))
           return
         }
-        files.push({
+        const file = {
           field: name,
-          filename: String(info.filename || 'upload').replace(/[\\/]/g, '_').slice(0, 200),
+          filename: String(info.filename || 'upload')
+            .replace(/[\\/\u0000-\u001f\u007f]/g, '_')
+            .slice(0, 200),
           mimeType: String(info.mimeType || 'application/octet-stream'),
-          buffer: Buffer.concat(chunks),
           size,
-        })
-      })
+        }
+        if (filePath) file.path = filePath
+        else file.buffer = Buffer.concat(chunks)
+        files.push(file)
+      }).catch(() => {
+        fail(
+          filePath
+            ? new ScanError('UPLOAD_STORAGE_FAILED', 500, 'The upload could not be staged safely.')
+            : scanErrors.badRequest('The upload stream failed.'),
+        )
+      }))
     })
 
     busboy.on('filesLimit', () => {
@@ -88,17 +118,20 @@ export function readMultipart(request, options = {}) {
     busboy.on('close', () => {
       if (finished) return
       finished = true
-      if (failure) {
-        reject(failure)
-        return
-      }
-      resolve({ fields, files })
+      void Promise.all(pendingFiles).then(async () => {
+        if (failure) {
+          await cleanup()
+          reject(failure)
+          return
+        }
+        resolve({ fields, files, cleanup })
+      }).catch(reject)
     })
 
     request.on('aborted', () => {
       if (finished) return
-      finished = true
-      reject(scanErrors.badRequest('The upload was interrupted.'))
+      fail(scanErrors.badRequest('The upload was interrupted.'))
+      busboy.destroy()
     })
 
     request.pipe(busboy)
