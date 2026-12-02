@@ -52,3 +52,16 @@ If you are unsure where to start, comment on [the community onboarding issue](ht
 - Prefer reliable, tested improvements over rushed changes or inflated activity.
 
 Thanks for helping make NOVA more useful and trustworthy.
+
+
+## Choose your contributor path
+
+Not sure where to start? The [Contributor Paths guide](docs/CONTRIBUTOR_PATHS.md) groups tasks by experience and interest:
+
+- First-time contributors: documentation, API examples, and synthetic test fixtures.
+- Testers: report reproducible bugs and unclear scan results.
+- Frontend contributors: accessibility and user-facing explanations.
+- Backend contributors: CI, test coverage, and safe static-analysis improvements.
+- Translators: Arabic RTL and French localization planning.
+
+You can make a useful contribution without writing code.
