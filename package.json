@@ -36,8 +36,23 @@
     "tesseract.js": "^7.0.0"
   },
   "main": "index.js",
-  "keywords": [],
+  "keywords": [
+    "security",
+    "cybersecurity",
+    "antivirus",
+    "malware-analysis",
+    "url-scanner",
+    "phishing-detection",
+    "file-scanner",
+    "static-analysis",
+    "yara",
+    "yara-x",
+    "threat-intelligence",
+    "react",
+    "nodejs",
+    "open-source"
+  ],
   "author": "",
   "license": "ISC",
-  "description": ""
+  "description": "Open-source security scanner for suspicious URLs, files, phishing messages, and screenshots. React frontend with a Node.js static-analysis API, YARA-X rules, OCR, and optional threat-intelligence lookups."
 }
