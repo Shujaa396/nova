@@ -11,7 +11,12 @@ import {
   isTrustedDomain,
 } from '../src/lib/domain.js'
 import { resolveVerifiedSeverity, severityFromScore } from '../src/lib/report.js'
-import { getIntelProviders, __testing as intelTesting, lookupReputation } from '../src/lib/threatIntel.js'
+import {
+  checkPhishingDatabase,
+  getIntelProviders,
+  __testing as intelTesting,
+  lookupReputation,
+} from '../src/lib/threatIntel.js'
 
 test('URL normalisation accepts public http(s) links', () => {
   assert.equal(normalizeUrl('example.com').normalized, 'https://example.com/')
@@ -179,6 +184,74 @@ test('URLhaus exact URL records are threats even when the listed URL is now offl
     assert.equal(intel.results[0].status, 'malicious')
   } finally {
     globalThis.fetch = originalFetch
+  }
+})
+
+test('Phishing.Database active-domain matches raise a caution and never clear an unlisted domain', async () => {
+  const originalFetch = globalThis.fetch
+  let feedRequests = 0
+  intelTesting.resetPhishingDatabaseCache()
+  globalThis.fetch = async (input) => {
+    const url = String(input)
+    if (url === 'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt') {
+      feedRequests += 1
+      return new Response('# active phishing domains\nphish-example.com\nsub.phish-example.com\n')
+    }
+    if (url === 'https://openphish.com/feed.txt') {
+      return new Response('https://unrelated-phish.invalid/path\n')
+    }
+    if (url.startsWith('https://security.cloudflare-dns.com/') || url.startsWith('https://cloudflare-dns.com/')) {
+      return new Response(JSON.stringify({ Answer: [{ data: '93.184.216.34' }] }))
+    }
+    if (url.startsWith('https://rdap.org/')) return new Response('', { status: 404 })
+    throw new Error(`Unexpected fetch: ${url}`)
+  }
+
+  try {
+    const intel = await lookupReputation(
+      {
+        urls: ['https://login.phish-example.com/account'],
+        domains: ['phish-example.com'],
+        hashes: [],
+      },
+      { providers: [], publicIntel: true },
+    )
+    assert.equal(intel.status, 'suspicious')
+    assert.ok(
+      intel.results.some(
+        (result) => result.provider === 'Phishing.Database' && result.status === 'suspicious',
+      ),
+    )
+
+    const subdomain = await checkPhishingDatabase([], ['other.phish-example.com'])
+    assert.equal(subdomain.status, 'not-listed')
+    assert.equal(feedRequests, 1)
+  } finally {
+    globalThis.fetch = originalFetch
+    intelTesting.resetPhishingDatabaseCache()
+  }
+})
+
+test('Phishing.Database feed failures and oversized feeds are reported as unavailable', async () => {
+  const originalFetch = globalThis.fetch
+  intelTesting.resetPhishingDatabaseCache()
+  globalThis.fetch = async () => new Response('temporarily unavailable', { status: 503 })
+
+  try {
+    const result = await checkPhishingDatabase([], ['phish-example.com'])
+    assert.equal(result.status, 'unavailable')
+    assert.match(result.detail, /feed unavailable/i)
+
+    intelTesting.resetPhishingDatabaseCache()
+    globalThis.fetch = async () =>
+      new Response('feed', {
+        headers: { 'content-length': String(16 * 1024 * 1024 + 1) },
+      })
+    const oversized = await checkPhishingDatabase([], ['phish-example.com'])
+    assert.equal(oversized.status, 'unavailable')
+  } finally {
+    globalThis.fetch = originalFetch
+    intelTesting.resetPhishingDatabaseCache()
   }
 })
 

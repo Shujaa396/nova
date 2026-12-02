@@ -9,15 +9,27 @@ const URLHAUS_HOST_ENDPOINT = 'https://urlhaus-api.abuse.ch/v1/host/'
 const CF_DOH_STANDARD = 'https://cloudflare-dns.com/dns-query'
 const CF_DOH_SECURITY = 'https://security.cloudflare-dns.com/dns-query'
 const OPENPHISH_FEED_URL = 'https://openphish.com/feed.txt'
+const PHISHING_DATABASE_DOMAIN_FEED_URL =
+  'https://raw.githubusercontent.com/Phishing-Database/Phishing.Database/master/phishing-domains-ACTIVE.txt'
 const RDAP_BASE = 'https://rdap.org/domain'
 
 const OPENPHISH_TTL_MS = 6 * 3600 * 1000
 const OPENPHISH_RETRY_BACKOFF_MS = 10 * 60 * 1000
+const PHISHING_DATABASE_TTL_MS = 6 * 3600 * 1000
+const PHISHING_DATABASE_RETRY_BACKOFF_MS = 10 * 60 * 1000
+const PHISHING_DATABASE_MAX_BYTES = 16 * 1024 * 1024
 const RDAP_CACHE_TTL_MS = 60 * 60 * 1000
 
 const openPhishCache = {
   urls: new Set(),
   hostsWithPath: new Set(),
+  fetchedAt: 0,
+  failedAt: 0,
+  inflight: null,
+}
+
+const phishingDatabaseCache = {
+  domains: new Set(),
   fetchedAt: 0,
   failedAt: 0,
   inflight: null,
@@ -452,6 +464,162 @@ export async function checkOpenPhish(urls = []) {
   }
 }
 
+function addPhishingDatabaseDomain(domains, line) {
+  const candidate = line.trim().replace(/^\uFEFF/, '').toLowerCase().replace(/\.$/, '')
+  if (!candidate || candidate.startsWith('#')) return
+
+  try {
+    const parsed = new URL(`http://${candidate}`)
+    if (
+      parsed.hostname === candidate &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.port &&
+      parsed.pathname === '/' &&
+      !parsed.search &&
+      !parsed.hash &&
+      isPublicLookupDomain(parsed.hostname)
+    ) {
+      domains.add(parsed.hostname)
+    }
+  } catch {
+    // Ignore malformed feed entries; they are not usable indicators.
+  }
+}
+
+async function readPhishingDatabaseDomains(response) {
+  const contentLength = Number(response.headers.get('content-length'))
+  if (Number.isFinite(contentLength) && contentLength > PHISHING_DATABASE_MAX_BYTES) return null
+
+  const domains = new Set()
+  const reader = response.body?.getReader()
+  if (!reader) {
+    const text = await response.text()
+    if (Buffer.byteLength(text, 'utf8') > PHISHING_DATABASE_MAX_BYTES) return null
+    for (const line of text.split(/\r?\n/)) addPhishingDatabaseDomain(domains, line)
+    return domains
+  }
+
+  const decoder = new TextDecoder()
+  let bytesRead = 0
+  let pending = ''
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    bytesRead += value.byteLength
+    if (bytesRead > PHISHING_DATABASE_MAX_BYTES) {
+      await reader.cancel()
+      return null
+    }
+
+    pending += decoder.decode(value, { stream: true })
+    const lines = pending.split(/\r?\n/)
+    pending = lines.pop() || ''
+    for (const line of lines) addPhishingDatabaseDomain(domains, line)
+  }
+
+  pending += decoder.decode()
+  if (pending) addPhishingDatabaseDomain(domains, pending)
+  return domains
+}
+
+async function ensurePhishingDatabaseLoaded() {
+  const now = Date.now()
+  if (
+    phishingDatabaseCache.domains.size > 0 &&
+    now - phishingDatabaseCache.fetchedAt < PHISHING_DATABASE_TTL_MS
+  ) {
+    return true
+  }
+  if (
+    phishingDatabaseCache.failedAt &&
+    now - phishingDatabaseCache.failedAt < PHISHING_DATABASE_RETRY_BACKOFF_MS
+  ) {
+    return false
+  }
+  if (phishingDatabaseCache.inflight) return phishingDatabaseCache.inflight
+
+  phishingDatabaseCache.inflight = (async () => {
+    try {
+      const response = await fetch(PHISHING_DATABASE_DOMAIN_FEED_URL, {
+        headers: { accept: 'text/plain', 'user-agent': config.threatIntel.userAgent },
+        signal: AbortSignal.timeout(config.timeouts.threatIntel),
+      })
+      if (!response.ok) {
+        phishingDatabaseCache.failedAt = Date.now()
+        return false
+      }
+
+      const domains = await readPhishingDatabaseDomains(response)
+      if (domains?.size > 0) {
+        phishingDatabaseCache.domains = domains
+        phishingDatabaseCache.fetchedAt = Date.now()
+        phishingDatabaseCache.failedAt = 0
+        return true
+      }
+
+      phishingDatabaseCache.failedAt = Date.now()
+      return false
+    } catch {
+      phishingDatabaseCache.failedAt = Date.now()
+      return false
+    } finally {
+      phishingDatabaseCache.inflight = null
+    }
+  })()
+
+  return phishingDatabaseCache.inflight
+}
+
+export async function checkPhishingDatabase(urls = [], domains = []) {
+  const candidates = [
+    ...new Set([
+      ...domains,
+      ...urls.flatMap((raw) => {
+        try {
+          return [new URL(raw).hostname]
+        } catch {
+          return []
+        }
+      }),
+    ]),
+  ].filter(isPublicLookupDomain)
+  if (candidates.length === 0) return null
+
+  const loaded = await ensurePhishingDatabaseLoaded()
+  if (!loaded) {
+    return {
+      provider: 'Phishing.Database',
+      target: 'domain',
+      status: 'unavailable',
+      matched: false,
+      detail: 'Phishing.Database community domain feed unavailable.',
+    }
+  }
+
+  const matches = candidates.filter((domain) => phishingDatabaseCache.domains.has(domain))
+  if (matches.length > 0) {
+    return {
+      provider: 'Phishing.Database',
+      target: 'domain',
+      status: 'suspicious',
+      matched: true,
+      detections: matches.length,
+      total: matches.length,
+      detail: `Matched ${matches.length} active phishing domain(s) in the Phishing.Database community feed.`,
+      permalink: 'https://github.com/Phishing-Database/Phishing.Database',
+    }
+  }
+
+  return {
+    provider: 'Phishing.Database',
+    target: 'domain',
+    status: 'not-listed',
+    matched: false,
+    detail: `Not listed in Phishing.Database community feed (${phishingDatabaseCache.domains.size} active domains checked).`,
+  }
+}
+
 /**
  * Fetches domain registration metadata via standard IETF RDAP (no API key).
  */
@@ -547,13 +715,15 @@ export function intelAvailability(overrides = {}) {
     virusTotal: Boolean(overrides.virusTotalKey ?? config.threatIntel.virusTotalKey),
     googleSafeBrowsing: Boolean(overrides.googleSafeBrowsingKey ?? config.threatIntel.googleSafeBrowsingKey),
     urlHaus: Boolean(overrides.urlHausKey ?? config.threatIntel.urlHausKey),
-    publicFeeds: config.threatIntel.enablePublicIntel ? ['Cloudflare Security DNS', 'OpenPhish', 'RDAP'] : [],
+    publicFeeds: config.threatIntel.enablePublicIntel
+      ? ['Cloudflare Security DNS', 'OpenPhish', 'Phishing.Database', 'RDAP']
+      : [],
   }
 }
 
 /**
  * Queries every configured provider plus (for public URLs/domains) keyless
- * live security feeds (Cloudflare Security DNS, OpenPhish, RDAP).
+ * live security feeds (Cloudflare Security DNS, OpenPhish, Phishing.Database, RDAP).
  * "clean" is only returned when a full reputation provider positively cleared
  * the target; public feed hits immediately escalate to "malicious".
  */
@@ -579,15 +749,26 @@ export async function lookupReputation(
   })
 
   // Run keyless live checks in parallel with configured API providers for real public targets.
-  let publicPromise = Promise.resolve({ cfChecks: [], openPhish: null, rdapRecords: [] })
+  let publicPromise = Promise.resolve({
+    cfChecks: [],
+    openPhish: null,
+    phishingDatabase: null,
+    rdapRecords: [],
+  })
   if (publicIntel && hasUrlOrDomainTargets && (publicDomains.length > 0 || publicUrls.length > 0)) {
     publicPromise = (async () => {
-      const [cfChecks, openPhish, rdapRecords] = await Promise.all([
+      const [cfChecks, openPhish, phishingDatabase, rdapRecords] = await Promise.all([
         Promise.all(publicDomains.slice(0, 2).map((domain) => checkCloudflareSecurityDns(domain))),
         checkOpenPhish(publicUrls),
+        checkPhishingDatabase(publicUrls, publicDomains),
         Promise.all(publicDomains.slice(0, 2).map((domain) => lookupRdapDomain(domain))),
       ])
-      return { cfChecks, openPhish, rdapRecords: rdapRecords.filter(Boolean) }
+      return {
+        cfChecks,
+        openPhish,
+        phishingDatabase,
+        rdapRecords: rdapRecords.filter(Boolean),
+      }
     })()
   }
 
@@ -646,6 +827,19 @@ export async function lookupReputation(
     sources.push({ name: op.provider, status: op.status === 'malicious' ? 'flagged' : 'checked' })
     if (op.status === 'malicious') results.push(op)
   }
+  if (publicData.phishingDatabase?.provider) {
+    const phishingDatabase = publicData.phishingDatabase
+    publicChecks.push({
+      name: phishingDatabase.provider,
+      status: phishingDatabase.status,
+      detail: phishingDatabase.detail,
+    })
+    sources.push({
+      name: phishingDatabase.provider,
+      status: phishingDatabase.status === 'suspicious' ? 'flagged' : 'checked',
+    })
+    if (phishingDatabase.status === 'suspicious') results.push(phishingDatabase)
+  }
 
   const rdapDomain = publicData.rdapRecords[0] || null
   if (rdapDomain?.creationDate && !results.some((r) => r.target === 'domain' && r.creationDate)) {
@@ -701,4 +895,15 @@ export async function lookupReputation(
   }
 }
 
-export const __testing = { vtUrlId, statsToStatus, hasNullRouteAnswer, hasRoutableAnswer }
+export const __testing = {
+  vtUrlId,
+  statsToStatus,
+  hasNullRouteAnswer,
+  hasRoutableAnswer,
+  resetPhishingDatabaseCache() {
+    phishingDatabaseCache.domains = new Set()
+    phishingDatabaseCache.fetchedAt = 0
+    phishingDatabaseCache.failedAt = 0
+    phishingDatabaseCache.inflight = null
+  },
+}

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
-import { NavLink } from 'react-router-dom'
 import { LoadingState } from './LoadingState'
 import { ScanButton } from './ScanButton'
 import { ScanResults } from './ScanResults'
@@ -27,11 +26,11 @@ const allowedExtensions = [
   '.js',
 ]
 
-const TABS: { mode: ScanMode; to: string; label: string }[] = [
-  { mode: 'link', to: '/', label: 'URL' },
-  { mode: 'file', to: '/file-scanner', label: 'File' },
-  { mode: 'message', to: '/message-scanner', label: 'Message' },
-]
+const MODE_LABELS: Record<ScanMode, string> = {
+  link: 'URL',
+  file: 'File',
+  message: 'Message',
+}
 
 function TabIcon({ mode }: { mode: ScanMode }) {
   if (mode === 'file') {
@@ -141,22 +140,27 @@ function LinkPanel({ result, onResult }: PanelProps) {
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="nova-field flex h-14 min-w-0 flex-1 items-center gap-3 rounded-2xl px-5 sm:rounded-full">
             <TabIcon mode="link" />
+            <label className="sr-only" htmlFor="link-input">
+              Website address
+            </label>
             <input
               id="link-input"
               type="text"
               inputMode="url"
+              disabled={loading}
               value={url}
               onChange={(event) => {
                 setUrl(event.target.value)
                 onResult(null)
                 if (error) setError('')
               }}
-              className="h-10 min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-muted"
-              placeholder="Paste a URL or domain — google.com"
+              className="h-10 min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:text-muted disabled:opacity-70"
+              placeholder="Paste a link or type a domain"
               onFocus={warmEngine}
               autoComplete="off"
               spellCheck={false}
-              aria-label="Website address"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'link-error' : undefined}
             />
           </div>
           <ScanButton
@@ -177,7 +181,11 @@ function LinkPanel({ result, onResult }: PanelProps) {
         size="md"
       />
 
-      {error && <p className="mt-3 text-[13px] text-[#c0261a]">{error}</p>}
+      {error && (
+        <p id="link-error" className="mt-3 text-[13px] text-[#c0261a]" role="alert">
+          {error}
+        </p>
+      )}
 
       {loading && (
         <div className="mt-4">
@@ -238,6 +246,7 @@ function FilePanel({ result, onResult }: PanelProps) {
         buttonLabel="Browse files"
         file={selectedFile}
         error={error}
+        disabled={loading}
         onFileSelect={handleFilePick}
         onRemove={() => {
           setSelectedFile(null)
@@ -253,7 +262,13 @@ function FilePanel({ result, onResult }: PanelProps) {
           title="Verdict"
           size="md"
         />
-        <ScanButton label="Scan file" loadingLabel="Scanning file..." loading={loading} onClick={runScan} />
+        <ScanButton
+          label="Scan file"
+          loadingLabel="Scanning file..."
+          loading={loading}
+          onClick={runScan}
+          className="w-full sm:w-auto"
+        />
       </div>
 
       {loading && (
@@ -356,13 +371,19 @@ function MessagePanel({ result, onResult }: PanelProps) {
             }}
             disabled={loading}
             rows={9}
-            className="nova-field min-h-[220px] flex-1 resize-y rounded-2xl px-4 py-3 text-[14px] leading-6 text-ink outline-none placeholder:text-muted"
-            placeholder="Paste a suspicious message here — the wording, the link, the lot."
+            className="nova-field min-h-[220px] flex-1 resize-y rounded-2xl px-4 py-3 text-[16px] leading-6 text-ink outline-none placeholder:text-muted"
+            placeholder="Paste the message you want to check"
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'message-error' : undefined}
           />
         </div>
       </div>
 
-      {error && <p className="mt-3 text-[13px] text-[#c0261a]">{error}</p>}
+      {error && (
+        <p id="message-error" className="mt-3 text-[13px] text-[#c0261a]" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-ink/10 pt-5">
         <ThreatDots
@@ -371,7 +392,13 @@ function MessagePanel({ result, onResult }: PanelProps) {
           title="Verdict"
           size="md"
         />
-        <ScanButton label="Analyze message" loadingLabel="Analyzing..." loading={loading} onClick={analyze} />
+        <ScanButton
+          label="Analyze message"
+          loadingLabel="Analyzing..."
+          loading={loading}
+          onClick={analyze}
+          className="w-full sm:w-auto"
+        />
       </div>
 
       {loading && (
@@ -389,31 +416,14 @@ export function ScanConsole({ mode }: { mode: ScanMode }) {
   return (
     <div>
       <div className="nova-panel overflow-hidden rounded-[26px]">
-        <div className="flex flex-wrap items-center gap-3 border-b border-ink/10 bg-white/45 px-3 py-2.5 sm:px-4">
-          <nav
-            className="flex items-center gap-0.5 rounded-full bg-ink/[0.045] p-1"
-            aria-label="Scan target"
-          >
-            {TABS.map((tab) => (
-              <NavLink
-                key={tab.mode}
-                to={tab.to}
-                end={tab.to === '/'}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 nova-mono text-[10.5px] uppercase tracking-[0.07em] transition ${
-                  mode === tab.mode
-                    ? 'bg-white text-ink shadow-[0_1px_4px_rgba(15,17,21,0.12)]'
-                    : 'text-body/65 hover:text-ink'
-                }`}
-              >
-                <TabIcon mode={tab.mode} />
-                {tab.label}
-              </NavLink>
-            ))}
-          </nav>
-
-          <span className="nova-mono ml-auto hidden items-center gap-2 text-[9.5px] uppercase tracking-[0.09em] text-muted sm:flex">
+        <div className="flex min-h-12 items-center gap-3 border-b border-ink/10 bg-white/45 px-4 py-2.5 sm:px-5">
+          <span className="inline-flex items-center gap-2 nova-mono text-[10px] uppercase tracking-[0.07em] text-body">
+            <TabIcon mode={mode} />
+            {MODE_LABELS[mode]}
+          </span>
+          <span className="nova-mono ml-auto inline-flex items-center gap-2 text-[9px] uppercase tracking-[0.08em] text-muted sm:text-[9.5px]">
             <span className="h-1.5 w-1.5 rounded-full bg-hot/70" aria-hidden="true" />
-            Static engine · nothing executed
+            Static · nothing runs
           </span>
         </div>
 

@@ -162,7 +162,9 @@ When no provider is configured, every report states that external reputation was
 
 ## Threat intelligence configuration
 
-Provider keys are optional. NOVA also checks the free OpenPhish community feed (refreshed every six hours), Cloudflare Security DNS and RDAP for public link scans. URLhaus offers a free community API and frequently refreshed feeds, but requires a free abuse.ch Auth-Key. Without a provider key, scans still use local analysis and available public feeds, and report when external reputation could not be verified.
+Provider keys are optional. NOVA also checks the free OpenPhish community feed (refreshed every six hours), active domains from [Phishing.Database](https://github.com/Phishing-Database/Phishing.Database) (MIT-licensed; refreshed every six hours), Cloudflare Security DNS and RDAP for public link scans. Phishing.Database indicators are matched against the exact scanned host/domain and raise a caution, not an automatic threat verdict; an unlisted domain is not considered clean. The feed is cached in memory and limited to 16 MiB. URLhaus offers a free community API and frequently refreshed feeds, but requires a free abuse.ch Auth-Key. Without a provider key, scans still use local analysis and available public feeds, and report when external reputation could not be verified.
+
+NOVA's Phishing.Database integration uses its active-domain feed and retains the project's attribution: Mitchell Krog, Nissar Chababy, and Phishing.Database contributors. The feed is downloaded by the scanner service; submitted URLs are not sent to GitHub.
 
 Create a `.env` file in the project root (loaded automatically, already git-ignored):
 

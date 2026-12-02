@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ScanCheckStatus, ScanResult, ScanSeverity } from '../types'
 import { ThreatDots } from './ThreatDots'
 
@@ -44,6 +45,7 @@ function formatAge(ageDays: number): string {
 }
 
 export function ScanResults({ result, onBack }: ScanResultsProps) {
+  const resultHeadingRef = useRef<HTMLHeadingElement>(null)
   const style = severityStyles[result.severity]
   const engine = result.engine
   const intelUnavailable = engine?.intel?.status === 'unavailable'
@@ -63,6 +65,10 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
   const unknowns = result.severity === 'unknown'
   const tone = unknowns ? '#8b9098' : result.severity === 'threat' ? '#d92d20' : result.severity === 'suspicious' ? '#d99a00' : '#1f9d63'
 
+  useEffect(() => {
+    resultHeadingRef.current?.focus()
+  }, [result])
+
   return (
     <section className="nova-panel overflow-hidden rounded-[28px]" aria-label="Scan result">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-ink/10 bg-white/55 px-5 py-3 nova-mono text-[9.5px] uppercase tracking-[0.09em] text-muted sm:px-7">
@@ -81,7 +87,7 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
       </div>
 
       <div className="grid lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)]">
-        <div className="relative border-b border-ink/10 bg-white/35 p-6 sm:p-8 lg:border-b-0 lg:border-r">
+        <div className="relative border-b border-ink/10 bg-white/35 p-4 sm:p-8 lg:border-b-0 lg:border-r">
           <div
             className="absolute inset-x-0 top-0 h-1"
             style={{ backgroundColor: tone }}
@@ -108,7 +114,11 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
             <ThreatDots severity={result.severity} size="xl" labels caption={false} />
           </div>
 
-          <h2 className="nova-serif mt-6 text-[clamp(26px,3.2vw,38px)] leading-[1.08] tracking-[-0.025em] text-ink">
+          <h2
+            ref={resultHeadingRef}
+            tabIndex={-1}
+            className="nova-serif mt-6 scroll-mt-20 text-[clamp(26px,3.2vw,38px)] leading-[1.08] tracking-[-0.025em] text-ink focus:outline-none"
+          >
             {result.verdict}
           </h2>
           <p className="mt-3 text-[14px] leading-[1.65] text-body/80">{result.summary}</p>
@@ -180,14 +190,14 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
           )}
 
           {intelUnavailable && (
-            <p className="mt-5 border-l-2 border-ink/20 pl-3 text-[12px] leading-5 text-body/70">
+            <p className="mt-5 rounded-xl bg-white/70 p-3 text-[12px] leading-5 text-body/80">
               No provider key (VirusTotal, Safe Browsing or URLhaus) is configured. Verdict reflects NOVA’s local
               inspection and available public feeds; uploaded files are never sent to these providers.
             </p>
           )}
         </div>
 
-        <div className="p-6 sm:p-8">
+        <div className="p-4 sm:p-8">
           <div className="flex items-baseline justify-between gap-3">
             <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">What we found</h3>
             <span className="nova-mono text-[9.5px] uppercase tracking-[0.08em] text-muted">
@@ -213,13 +223,17 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
                   <li
                     key={`${finding.title}-${index}`}
                     className="rounded-2xl border border-ink/10 bg-white/65 p-4"
-                    style={{ borderLeft: `2px solid ${findingTone}` }}
                   >
-                    <div className="flex items-baseline gap-3">
+                    <div className="flex items-start gap-3">
+                      <span
+                        className="mt-1.5 h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: findingTone }}
+                        aria-hidden="true"
+                      />
                       <span className="nova-mono text-[9.5px] text-muted">
                         {String(index + 1).padStart(2, '0')}
                       </span>
-                      <div>
+                      <div className="min-w-0">
                         <h4 className="text-[13px] font-semibold leading-5 text-ink">{finding.title}</h4>
                         <p className="mt-1 text-[12.5px] leading-[1.6] text-body/75">{finding.explanation}</p>
                       </div>
@@ -231,9 +245,17 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
           )}
 
           {notes.length > 0 && (
-            <div className="mt-6">
-              <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Context</h3>
-              <ul className="mt-2 divide-y divide-ink/5">
+            <details className="group mt-6 border-t border-ink/10">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 nova-mono text-[10px] uppercase tracking-[0.1em] text-body">
+                <span>Additional context</span>
+                <span className="inline-flex items-center gap-2 text-muted">
+                  {notes.length} {notes.length === 1 ? 'note' : 'notes'}
+                  <svg className="h-3.5 w-3.5 transition-transform group-open:rotate-180" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="m3.5 6 4.5 4 4.5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </summary>
+              <ul className="divide-y divide-ink/5">
                 {notes.map((finding, index) => (
                   <li
                     key={`${finding.title}-${index}`}
@@ -243,13 +265,21 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
                   </li>
                 ))}
               </ul>
-            </div>
+            </details>
           )}
 
           {checks.length > 0 && (
-            <div className="mt-6">
-              <h3 className="nova-mono text-[10px] uppercase tracking-[0.1em] text-muted">Analysis coverage</h3>
-              <ul className="mt-2">
+            <details className="group mt-6 border-t border-ink/10">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-3 py-2 nova-mono text-[10px] uppercase tracking-[0.1em] text-body">
+                <span>Analysis coverage</span>
+                <span className="inline-flex items-center gap-2 text-muted">
+                  {checksPassed} of {checks.length} complete
+                  <svg className="h-3.5 w-3.5 transition-transform group-open:rotate-180" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="m3.5 6 4.5 4 4.5-4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </span>
+              </summary>
+              <ul>
                 {checks.map((check) => {
                   const checkTone = checkStyles[check.status]
                   return (
@@ -273,7 +303,7 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
                   )
                 })}
               </ul>
-            </div>
+            </details>
           )}
 
           <dl className="mt-7 grid gap-4 border-t border-ink/10 pt-5 text-[12.5px] sm:grid-cols-2">
@@ -299,7 +329,7 @@ export function ScanResults({ result, onBack }: ScanResultsProps) {
           <button
             type="button"
             onClick={onBack}
-            className="nova-mono mt-7 rounded-full border border-ink/20 px-4 py-2 text-[10.5px] uppercase tracking-[0.07em] text-body transition hover:border-hot/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hot/40"
+            className="nova-mono mt-7 inline-flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 px-4 text-[10.5px] uppercase tracking-[0.07em] text-body transition hover:border-hot/60 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hot/40 sm:w-auto"
           >
             Scan another
           </button>
