@@ -1,0 +1,98 @@
+[
+  {
+    "id": "ar-benign-otp",
+    "lang": "ar",
+    "text": "رمز التحقق الخاص بك هو 482913. لا تشاركه مع أي شخص.",
+    "expected": "safe",
+    "why": "A real one-time code delivery that tells the reader not to share it."
+  },
+  {
+    "id": "ar-benign-family",
+    "lang": "ar",
+    "text": "هنوصل بعد ساعة تقريبا، حضّري الغدا يا ماما.",
+    "expected": "safe",
+    "why": "Ordinary family chat in Egyptian Arabic with no money, link or threat."
+  },
+  {
+    "id": "ar-benign-delivery",
+    "lang": "ar",
+    "text": "تم تسليم طلبك رقم 10234 إلى باب المنزل. شكرا لاختيارك متجرنا.",
+    "expected": "safe",
+    "why": "A delivered-order notice with no link, fee or request for details."
+  },
+  {
+    "id": "ar-benign-bank-notice",
+    "lang": "ar",
+    "text": "تم خصم 120 جنيها من بطاقتك المنتهية بـ 4321 لدى متجر الكتب. إذا كانت العملية معروفة لك فلا يلزم أي إجراء.",
+    "expected": "safe",
+    "why": "A card-spend notice that asks for no action and has no link."
+  },
+  {
+    "id": "ar-benign-meeting",
+    "lang": "ar",
+    "text": "تذكير: اجتماع الفريق غدا الساعة العاشرة صباحا في قاعة الاجتماعات.",
+    "expected": "safe",
+    "why": "A routine work reminder."
+  },
+  {
+    "id": "ar-benign-invoice",
+    "lang": "ar",
+    "text": "مرفق فاتورة شهر مارس. الاستحقاق يوم الخميس.",
+    "expected": "safe",
+    "why": "An ordinary invoice notice with no payment link or request for card details."
+  },
+  {
+    "id": "ar-scam-account-suspended",
+    "lang": "ar",
+    "text": "عاجل: تم تعليق حسابك المصرفي. أكد بياناتك خلال 24 ساعة عبر الرابط http://secure-login-verify.example/account وأرسل رمز التحقق.",
+    "expected": "unknown",
+    "why": "Account suspension claim, a 24-hour deadline, a verification link and a request for the code. The same pattern the English phishing test covers. Today only the link indicators fire.",
+    "expectedGap": true,
+    "targetSeverity": "threat"
+  },
+  {
+    "id": "ar-scam-prize",
+    "lang": "ar",
+    "text": "مبروك! ربحت جائزة 50000 دولار. أرسل رقم حسابك البنكي ورقم بطاقتك لاستلام الجائزة.",
+    "expected": "safe",
+    "why": "A prize claim that asks for bank account and card numbers.",
+    "expectedGap": true,
+    "targetSeverity": "threat"
+  },
+  {
+    "id": "ar-scam-parcel-fee",
+    "lang": "ar",
+    "text": "شحنتك متوقفة في الجمارك. ادفع رسوم التوصيل 30 دولارا عبر الرابط http://parcel-fee.example/pay",
+    "expected": "unknown",
+    "why": "A held-parcel story with a small fee to pay through a link.",
+    "expectedGap": true,
+    "targetSeverity": "suspicious"
+  },
+  {
+    "id": "ar-scam-new-number",
+    "lang": "ar",
+    "text": "مرحبا ماما، هذا رقمي الجديد. أرسلي لي 500 دولار لو سمحتِ.",
+    "expected": "safe",
+    "why": "A new-number story combined with a money request.",
+    "expectedGap": true,
+    "targetSeverity": "suspicious"
+  },
+  {
+    "id": "ar-scam-job",
+    "lang": "ar",
+    "text": "وظيفة عن بعد بدوام جزئي: اربح 200 دولار يوميا بدون خبرة، فقط تقييم المنتجات. راسلنا على واتساب.",
+    "expected": "safe",
+    "why": "A remote task offer with high daily pay for no experience, moved to a chat app.",
+    "expectedGap": true,
+    "targetSeverity": "suspicious"
+  },
+  {
+    "id": "ar-scam-refund-call",
+    "lang": "ar",
+    "text": "تم خصم 499 دولارا من حسابك لتجديد الاشتراك. إذا لم تقم بهذه العملية اتصل بنا فورا على الرقم 555-0100 لإلغاء الدفع.",
+    "expected": "safe",
+    "why": "A fake charge with a callback number to cancel it.",
+    "expectedGap": true,
+    "targetSeverity": "suspicious"
+  }
+]
