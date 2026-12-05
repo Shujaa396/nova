@@ -27,6 +27,7 @@
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "@devicefarmer/adbkit-apkreader": "4.0.0",
     "@virustotal/yara-x": "^1.25.0",
     "busboy": "^1.6.0",
     "parse5": "^8.1.1",
