@@ -7,7 +7,7 @@ const COPY: Record<ScanMode, { title: [string, string]; blurb: string }> = {
   link: {
     title: ['Scan a link.', 'Read the dots.'],
     blurb:
-      'Paste any address. NOVA retrieves the page, reads its structure and checks the domain — without opening it in your browser or running its scripts.',
+      'Paste an address or upload a QR image to decode it locally. NOVA retrieves a confirmed URL, reads its structure and checks the domain — without opening it in your browser or running its scripts.',
   },
   file: {
     title: ['Scan a file.', 'Read the dots.'],

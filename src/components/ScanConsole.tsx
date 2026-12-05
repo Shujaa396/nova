@@ -6,6 +6,7 @@ import { ScanResults } from './ScanResults'
 import { ThreatDots } from './ThreatDots'
 import { UploadArea } from './UploadArea'
 import { errorMessage, scanFile, scanLink, scanMessage, warmEngine } from '../lib/scanApi'
+import { decodeQrImage, QrImageError } from '../lib/qrCode.js'
 import type { ScanResult } from '../types'
 
 export type ScanMode = 'link' | 'file' | 'message'
@@ -104,6 +105,32 @@ function LinkPanel({ result, onResult }: PanelProps) {
   const [url, setUrl] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [qrImage, setQrImage] = useState<File | null>(null)
+  const [qrPayload, setQrPayload] = useState<string | null>(null)
+  const [decodingQr, setDecodingQr] = useState(false)
+
+  async function handleQrImage(file: File) {
+    setQrImage(file)
+    setQrPayload(null)
+    setError('')
+    onResult(null)
+    setDecodingQr(true)
+
+    try {
+      const payload = await decodeQrImage(file)
+      setQrPayload(payload)
+      setUrl(payload)
+    } catch (decodeError) {
+      setQrImage(null)
+      setError(
+        decodeError instanceof QrImageError
+          ? decodeError.message
+          : 'The QR image could not be decoded.',
+      )
+    } finally {
+      setDecodingQr(false)
+    }
+  }
 
   async function handleScan(event: FormEvent) {
     event.preventDefault()
@@ -150,10 +177,12 @@ function LinkPanel({ result, onResult }: PanelProps) {
               id="link-input"
               type="text"
               inputMode="url"
-              disabled={loading}
+              disabled={loading || decodingQr}
               value={url}
               onChange={(event) => {
                 setUrl(event.target.value)
+                setQrImage(null)
+                setQrPayload(null)
                 onResult(null)
                 if (error) setError('')
               }}
@@ -171,10 +200,50 @@ function LinkPanel({ result, onResult }: PanelProps) {
             label="Scan URL"
             loadingLabel="Scanning..."
             loading={loading}
+            disabled={decodingQr}
             className="h-14 w-full px-7 sm:w-auto"
           />
         </div>
       </form>
+
+      <div className="mt-4">
+        <UploadArea
+          id="qr-image-upload"
+          label="QR-code image"
+          accept=".png,.jpg,.jpeg,.gif,.webp,.bmp"
+          hint="PNG, JPG, GIF, WebP or BMP · decoded locally · up to 10 MB"
+          buttonLabel="Browse image"
+          file={qrImage}
+          disabled={loading || decodingQr}
+          onFileSelect={handleQrImage}
+          onRemove={() => {
+            setQrImage(null)
+            setQrPayload(null)
+            onResult(null)
+            setError('')
+          }}
+        />
+      </div>
+
+      {decodingQr && (
+        <p className="mt-3 text-[12px] text-body/70" role="status" aria-live="polite">
+          Decoding QR image locally…
+        </p>
+      )}
+
+      {qrPayload !== null && (
+        <div className="mt-4 rounded-2xl border border-ink/10 bg-white/55 p-4" role="status" aria-live="polite">
+          <p className="nova-mono text-[10px] uppercase tracking-[0.08em] text-muted">
+            Decoded QR payload · not opened
+          </p>
+          <p className="mt-2 break-all text-[14px] text-ink">{qrPayload || '(empty payload)'}</p>
+          {!normalizeLinkInput(qrPayload) && (
+            <p className="mt-2 text-[12px] leading-5 text-body/75">
+              This payload is not a valid web address and cannot be scanned as a link.
+            </p>
+          )}
+        </div>
+      )}
 
       <ThreatDots
         className="mt-4"
