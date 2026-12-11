@@ -18,6 +18,7 @@ npm test             # run the scanner test suite
 - Harder, higher-impact work is labelled [`help wanted`](https://github.com/mouadhhhallem/nova/labels/help%20wanted).
 - Have your own idea? Open an issue first and describe it. See [ROADMAP.md](ROADMAP.md) for the direction.
 - Comment "I'll take this" on an issue so nobody duplicates work. No permission needed.
+- New to detection rules? Follow the [first detection rule walkthrough](docs/FIRST_DETECTION_RULE.md) for a verified, synthetic YARA-X example and its tests.
 
 ## How to submit a change
 
