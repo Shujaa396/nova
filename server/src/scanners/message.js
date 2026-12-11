@@ -44,7 +44,7 @@ const MESSAGE_PATTERNS = [
     weight: 2,
     title: 'Urgency and time pressure',
     pattern:
-      /\b(?:urgent|immediately|right away|act now|act fast|final warning|final notice|last chance|expires? (?:today|tonight|soon|in \d+)|within (?:the next )?\d+\s*(?:minutes?|hours?|days?)|before it(?:'s| is) too late)\b/i,
+      /\b(?:urgent|immediately|right away|act now|act fast|final warning|final notice|last chance|expires? (?:today|tonight|soon|in \d+)|within (?:the next )?\d+\s*(?:minutes?|hours?|days?)|before it(?:'s| is) too late)\b|(?:^|[\s:،,.!؟])(?:عاجل|فورًا|فورا)(?=$|[\s:،,.!؟])|خلال\s+\d+\s*(?:دقائق?|ساعات?|أيام?)/i,
     explanation: 'Time pressure is used to stop people from checking the request independently.',
   },
   {
@@ -53,7 +53,7 @@ const MESSAGE_PATTERNS = [
     category: 'Phishing',
     title: 'Account suspension or compromise claim',
     pattern:
-      /\b(?:account|profile|subscription|card|wallet|access) (?:has been|was|is|will be) (?:temporarily )?(?:suspended|locked|limited|restricted|closed|deactivated|disabled|blocked|frozen|compromised|flagged)\b|\bunusual (?:activity|sign[- ]?in|login)\b|\bunauthori[sz]ed (?:login|access|transaction|purchase|charge|transfer)\b|\b(?:login|sign[- ]?in) attempt (?:blocked|detected)\b|\b(?:2fa|mfa|two[- ]?factor) (?:was )?(?:disabled|changed|removed)\b/i,
+      /\b(?:account|profile|subscription|card|wallet|access) (?:has been|was|is|will be) (?:temporarily )?(?:suspended|locked|limited|restricted|closed|deactivated|disabled|blocked|frozen|compromised|flagged)\b|\bunusual (?:activity|sign[- ]?in|login)\b|\bunauthori[sz]ed (?:login|access|transaction|purchase|charge|transfer)\b|\b(?:login|sign[- ]?in) attempt (?:blocked|detected)\b|\b(?:2fa|mfa|two[- ]?factor) (?:was )?(?:disabled|changed|removed)\b|(?:تم\s+)?(?:تعليق|إيقاف|تجميد|حظر)\s+(?:حسابك|بطاقتك|اشتراكك)/i,
     explanation: 'Threatening account loss or unauthorized access is a standard phishing hook.',
   },
   {
@@ -70,7 +70,7 @@ const MESSAGE_PATTERNS = [
     category: 'Credential Theft',
     title: 'Request for credentials or security codes',
     pattern:
-      /(?<!never )(?<!not )(?<!n't )\b(?:send|share|provide|give|reply with|tell (?:me|us)|confirm|verify|enter|submit)\b[^.\n]{0,60}\b(?:password|passcode|one[- ]?time (?:code|password)|otp|verification code|security code|pin\b|ssn\b|social security|card number|credit card|debit card|card details|cvv|cvc|iban|routing number|sort code|bank details|bank account(?: number| details?)?|account number|account details|banking information|login details|credentials|passport|driver'?s licen[sc]e)\b/i,
+      /(?<!never )(?<!not )(?<!n't )\b(?:send|share|provide|give|reply with|tell (?:me|us)|confirm|verify|enter|submit)\b[^.\n]{0,60}\b(?:password|passcode|one[- ]?time (?:code|password)|otp|verification code|security code|pin\b|ssn\b|social security|card number|credit card|debit card|card details|cvv|cvc|iban|routing number|sort code|bank details|bank account(?: number| details?)?|account number|account details|banking information|login details|credentials|passport|driver'?s licen[sc]e)\b|(?:أرسل|ارسل|شارك|قدم|قدّم|أدخل|ادخل|زودنا)\s+(?:لي|لنا)?\s*(?:رمز التحقق|رمزك|كلمة المرور|بياناتك|رقم بطاقتك|رقم حسابك البنكي)/i,
     explanation:
       'Legitimate providers do not ask you to send passwords, card details, or one-time codes. Codes you are told not to share are excluded.',
   },
@@ -80,7 +80,7 @@ const MESSAGE_PATTERNS = [
     category: 'Financial Fraud',
     title: 'Payment, gift card or crypto request',
     pattern:
-      /\b(?:gift cards?|itunes card|steam card|google play card|apple card|wire transfer|moneygram|western union|bitcoin|btc\b|crypto(?:currency)?|usdt|ethereum|eth\b|payment link|send (?:me |us )?(?:money|funds|cash|payment)|send (?:me |us )?[$£€]\s?\d[\d,.]*|transfer\s+(?:[\d.]+\s*)?(?:btc|eth|usdt|[$£€]\s?\d)|pay (?:a |the )?(?:fee|fine|shipping|redelivery|deposit|balance))\b/i,
+      /\b(?:gift cards?|itunes card|steam card|google play card|apple card|wire transfer|moneygram|western union|bitcoin|btc\b|crypto(?:currency)?|usdt|ethereum|eth\b|payment link|send (?:me |us )?(?:money|funds|cash|payment)|send (?:me |us )?[$£€]\s?\d[\d,.]*|transfer\s+(?:[\d.]+\s*)?(?:btc|eth|usdt|[$£€]\s?\d)|pay (?:a |the )?(?:fee|fine|shipping|redelivery|deposit|balance))\b|(?:ادفع|سدد|سدّد)\s+(?:رسوم|مبلغ|قيمة)|(?:أرسل|ارسل)(?:ي)?\s+لي\s+\d[\d,.]*\s*(?:دولار|جنيه|ريال|يورو)/i,
     explanation: 'Irreversible payment methods are strongly preferred by fraudsters.',
   },
   {
@@ -89,7 +89,7 @@ const MESSAGE_PATTERNS = [
     category: 'Callback / Refund Scam',
     title: 'Fake charge or refund callback lure',
     pattern:
-      /\b(?:if you did(?:n't| not) (?:make|authori[sz]e|place) this (?:purchase|transaction|charge|payment|order)|to (?:cancel|dispute|stop|refund) (?:this|the) (?:charge|order|payment|renewal|subscription)|you (?:have )?sent [$£€]\s?\d[\d,.]* to)\b[\s\S]{0,120}\b(?:call|dial|contact|reach)\b|\b(?:charged|debited|billed)\s+[$£€]\s?\d[\d,.]*\s+(?:for|from)\b[\s\S]{0,80}\b(?:auto[- ]?renew|geek squad|norton|mcafee|paypal|apple|amazon|call)\b/i,
+      /\b(?:if you did(?:n't| not) (?:make|authori[sz]e|place) this (?:purchase|transaction|charge|payment|order)|to (?:cancel|dispute|stop|refund) (?:this|the) (?:charge|order|payment|renewal|subscription)|you (?:have )?sent [$£€]\s?\d[\d,.]* to)\b[\s\S]{0,120}\b(?:call|dial|contact|reach)\b|\b(?:charged|debited|billed)\s+[$£€]\s?\d[\d,.]*\s+(?:for|from)\b[\s\S]{0,80}\b(?:auto[- ]?renew|geek squad|norton|mcafee|paypal|apple|amazon|call)\b|(?:تم\s+)?(?:خصم|سحب)\s+[\d,.]+\s*(?:دولار|جنيه|ريال|يورو)[\s\S]{0,100}(?:إذا|اذا)\s+لم\s+تقم[\s\S]{0,100}(?:اتصل بنا|اتصل فورا|اتصل فورًا)[\s\S]{0,80}(?:إلغاء|الغاء|استرداد|إيقاف)/i,
     explanation: 'Fake invoice and refund scams invent a large charge to make you call a fraudulent support number.',
   },
   {
@@ -107,7 +107,7 @@ const MESSAGE_PATTERNS = [
     category: 'Job / Task Scam',
     title: 'Unsolicited remote task or easy-money recruitment',
     pattern:
-      /\b(?:part[- ]?time|remote|online|flexible)\s+(?:job|work|position|role|opportunity)\b[\s\S]{0,100}\b(?:[$£€]\s?\d{2,4}[^.\n]{0,20}(?:day|daily|hour|week)|earn [$£€]\s?\d|liking videos|rating products|reviewing apps|no experience)\b|\b(?:earn|make)\s+[$£€]\s?\d{2,4}(?:\s*[-–to]+\s*[$£€]?\s?\d{2,4})?\s*(?:a |per )?(?:day|daily|hour|hourly)\b/i,
+      /\b(?:part[- ]?time|remote|online|flexible)\s+(?:job|work|position|role|opportunity)\b[\s\S]{0,100}\b(?:[$£€]\s?\d{2,4}[^.\n]{0,20}(?:day|daily|hour|week)|earn [$£€]\s?\d|liking videos|rating products|reviewing apps|no experience)\b|\b(?:earn|make)\s+[$£€]\s?\d{2,4}(?:\s*[-–to]+\s*[$£€]?\s?\d{2,4})?\s*(?:a |per )?(?:day|daily|hour|hourly)\b|(?:وظيفة|عمل)\s+(?:عن بعد|أونلاين|عبر الإنترنت)[\s\S]{0,120}(?:اربح|اكسب)\s+\d{2,4}\s*(?:دولار|جنيه|ريال|يورو)[\s\S]{0,70}(?:يوميا|يوميًا|دون خبرة|تقييم المنتجات|تقييم التطبيقات)/i,
     explanation: 'Task and recruitment scams offer high daily pay for simple clicks and move victims to encrypted messaging apps.',
   },
   {
@@ -116,7 +116,7 @@ const MESSAGE_PATTERNS = [
     category: 'Smishing',
     title: 'Held parcel, delivery or customs fee',
     pattern:
-      /\b(?:parcel|package|shipment|delivery|mail item)\s+(?:is |has been |was )?(?:held|on hold|waiting|pending|delayed|returned|failed|suspended)\b|\b(?:could not|unable to)\s+be delivered\b|\b(?:incomplete|incorrect|missing|invalid)\s+(?:shipping |delivery )?(?:address|house number|postal code|zip code)\b|\b(?:update|confirm)\s+your\s+(?:shipping |delivery )?address\b|\breschedule\s+(?:your\s+)?delivery\b|\b(?:unpaid|outstanding|missing)\s+(?:shipping|delivery|postage|customs)\s+(?:fee|charge|duty)\b|\bredelivery fee\b|\bcustoms (?:fee|duty|charge)\b/i,
+      /\b(?:parcel|package|shipment|delivery|mail item)\s+(?:is |has been |was )?(?:held|on hold|waiting|pending|delayed|returned|failed|suspended)\b|\b(?:could not|unable to)\s+be delivered\b|\b(?:incomplete|incorrect|missing|invalid)\s+(?:shipping |delivery )?(?:address|house number|postal code|zip code)\b|\b(?:update|confirm)\s+your\s+(?:shipping |delivery )?address\b|\breschedule\s+(?:your\s+)?delivery\b|\b(?:unpaid|outstanding|missing)\s+(?:shipping|delivery|postage|customs)\s+(?:fee|charge|duty)\b|\bredelivery fee\b|\bcustoms (?:fee|duty|charge)\b|(?:شحنتك|طردك)[^.\n]{0,40}(?:موقوفة|متوقفة|محتجزة|عالقة)[^.\n]{0,30}(?:الجمارك|التوصيل)|(?:ادفع|سدد)\s+(?:رسوم|تكاليف)\s+(?:التوصيل|الشحن|الجمارك)/i,
     explanation:
       'Delivery-fee and incomplete-address smishing are top mobile campaigns; carriers do not collect fees or addresses via unverified text links.',
   },
@@ -134,7 +134,7 @@ const MESSAGE_PATTERNS = [
     category: 'Impersonation',
     title: 'New-number or wrong-number introduction',
     pattern:
-      /\b(?:this is|it'?s|i'?m) (?:my|your) new (?:number|phone|sim)\b|\bnew number,? (?:who is this|save it|it'?s me)\b|\bwrong number\b|\bhi (?:mum|mom|dad|son|daughter),? (?:it'?s|this is)\b/i,
+      /\b(?:this is|it'?s|i'?m) (?:my|your) new (?:number|phone|sim)\b|\bnew number,? (?:who is this|save it|it'?s me)\b|\bwrong number\b|\bhi (?:mum|mom|dad|son|daughter),? (?:it'?s|this is)\b|(?:هذا|ده)\s+رقمي\s+الجديد/i,
     explanation:
       'Impersonation scams open by claiming a new number or a wrong number, then ask for money or personal details.',
   },
@@ -211,7 +211,7 @@ const MESSAGE_PATTERNS = [
     category: 'Scam',
     title: 'Prize or giveaway claim',
     pattern:
-      /\byou(?:'ve| have) won\b|\bcongratulations[^.\n]{0,40}\b(?:winner|won|prize)\b|\bclaim your (?:prize|reward|gift|winnings)\b|\bfree gift\b/i,
+      /\byou(?:'ve| have) won\b|\bcongratulations[^.\n]{0,40}\b(?:winner|won|prize)\b|\bclaim your (?:prize|reward|gift|winnings)\b|\bfree gift\b|مبروك[^.\n]{0,40}(?:ربحت|فزت)[^.\n]{0,30}جائزة/i,
     explanation: 'Unexpected prizes are used to collect fees or personal details.',
   },
   {
@@ -415,7 +415,7 @@ export async function scanMessage({ text, image }, options = {}) {
 
   const phoneNumbers = [...new Set(combined.match(PHONE_PATTERN) || [])]
   const cryptoAddresses = [...new Set(combined.match(CRYPTO_ADDRESS_PATTERN) || [])]
-  const hasMessagingRedirect = /\b(?:whatsapp|telegram|signal)\b/i.test(combined)
+  const hasMessagingRedirect = /\b(?:whatsapp|telegram|signal)\b|واتساب|تيليجرام|سيجنال/i.test(combined)
 
   if (matched.includes('urgency') && matched.includes('credential-request')) {
     add(

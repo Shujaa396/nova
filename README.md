@@ -156,10 +156,12 @@ The file form accepts files up to 100 MiB. Users can separately opt in to submit
 
 1. Validates the text length (20 000 characters) and screenshot type/size (PNG, JPEG, GIF, WebP, BMP up to 10 MB, checked by magic bytes).
 2. Extracts text from the screenshot with a local Tesseract worker (English model, downloaded on first use and reused for the process lifetime) and reports OCR confidence.
-3. Analyses the combined text for urgency, account-suspension claims, credential/OTP requests, payment and gift-card demands, held-parcel and toll fees, new-number impersonation, tech-support scams, remote-access tools, attachments/macros, secrecy requests, claimed authority, legal threats, wallet seed-phrase requests, prize and investment fraud, defanged links and bulk-SMS wording. Leetspeak and spaced-out letters are normalised before matching.
+3. Analyses the combined text for urgency, account-suspension claims, credential/OTP requests, payment and gift-card demands, held-parcel and toll fees, new-number impersonation, tech-support scams, remote-access tools, attachments/macros, secrecy requests, claimed authority, legal threats, wallet seed-phrase requests, prize and investment fraud, defanged links and bulk-SMS wording. Initial Arabic wording checks cover account threats, credential requests, delivery fees, prize claims, new-number requests, job offers and refund callbacks. Leetspeak and spaced-out letters are normalised before matching.
 4. Finds links (including `hxxp` and `[.]` defanged forms) and subjects them to URL/domain checks and optional reputation lookups. Links are not opened automatically.
 5. Correlates combinations (urgency + credential request, urgency + payment, brand claim + mismatched link) and quotes the matched text as evidence.
 Detection is fully deterministic and runs in the scanner itself: nothing is downloaded in the browser, no model weights are fetched and no AI API key is needed. Weak, ambiguous wording is weighted below the suspicious threshold, so ordinary verification codes, invoices and bank notices are not turned into warnings on their own.
+
+The [SMS scam detection dataset](https://github.com/vinit9638/SMS-scam-detection-dataset) is a research reference, not a runtime dependency: its general spam/ham labels are not treated as phishing verdicts, and NOVA does not bundle its messages or a model trained on them. The linked repository does not include a license file, so its corpus is not redistributed here.
 
 ## Verdict policy
 
