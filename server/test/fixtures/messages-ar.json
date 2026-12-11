@@ -45,54 +45,42 @@
     "id": "ar-scam-account-suspended",
     "lang": "ar",
     "text": "عاجل: تم تعليق حسابك المصرفي. أكد بياناتك خلال 24 ساعة عبر الرابط http://secure-login-verify.example/account وأرسل رمز التحقق.",
-    "expected": "unknown",
-    "why": "Account suspension claim, a 24-hour deadline, a verification link and a request for the code. The same pattern the English phishing test covers. Today only the link indicators fire.",
-    "expectedGap": true,
-    "targetSeverity": "threat"
+    "expected": "threat",
+    "why": "Account suspension claim, a 24-hour deadline and a request for the verification code."
   },
   {
     "id": "ar-scam-prize",
     "lang": "ar",
     "text": "مبروك! ربحت جائزة 50000 دولار. أرسل رقم حسابك البنكي ورقم بطاقتك لاستلام الجائزة.",
-    "expected": "safe",
-    "why": "A prize claim that asks for bank account and card numbers.",
-    "expectedGap": true,
-    "targetSeverity": "threat"
+    "expected": "threat",
+    "why": "A prize claim that asks for bank account and card numbers."
   },
   {
     "id": "ar-scam-parcel-fee",
     "lang": "ar",
     "text": "شحنتك متوقفة في الجمارك. ادفع رسوم التوصيل 30 دولارا عبر الرابط http://parcel-fee.example/pay",
-    "expected": "unknown",
-    "why": "A held-parcel story with a small fee to pay through a link.",
-    "expectedGap": true,
-    "targetSeverity": "suspicious"
+    "expected": "threat",
+    "why": "A held-parcel story with a small fee to pay through a link."
   },
   {
     "id": "ar-scam-new-number",
     "lang": "ar",
     "text": "مرحبا ماما، هذا رقمي الجديد. أرسلي لي 500 دولار لو سمحتِ.",
-    "expected": "safe",
-    "why": "A new-number story combined with a money request.",
-    "expectedGap": true,
-    "targetSeverity": "suspicious"
+    "expected": "threat",
+    "why": "A new-number story combined with a money request."
   },
   {
     "id": "ar-scam-job",
     "lang": "ar",
     "text": "وظيفة عن بعد بدوام جزئي: اربح 200 دولار يوميا بدون خبرة، فقط تقييم المنتجات. راسلنا على واتساب.",
-    "expected": "safe",
-    "why": "A remote task offer with high daily pay for no experience, moved to a chat app.",
-    "expectedGap": true,
-    "targetSeverity": "suspicious"
+    "expected": "threat",
+    "why": "A remote task offer with high daily pay for no experience, moved to a chat app."
   },
   {
     "id": "ar-scam-refund-call",
     "lang": "ar",
     "text": "تم خصم 499 دولارا من حسابك لتجديد الاشتراك. إذا لم تقم بهذه العملية اتصل بنا فورا على الرقم 555-0100 لإلغاء الدفع.",
-    "expected": "safe",
-    "why": "A fake charge with a callback number to cancel it.",
-    "expectedGap": true,
-    "targetSeverity": "suspicious"
+    "expected": "threat",
+    "why": "A fake charge with an urgent callback number to cancel it."
   }
 ]
